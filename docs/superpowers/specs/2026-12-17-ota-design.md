@@ -38,3 +38,5 @@ File layout, names, how the download is stored (app cache), error handling (any 
 - **Play Protect** blocked the self-update as "Harmful app blocked", with no way to override it. Its app scanning is now off on this phone.
 - **HyperOS** refuses self-installs through PackageInstaller (`assertCallerAndPackage: Permission denied`), whatever the user-action setting. So the design's "one tap" fallback is now the only path: the display shows "Aggiorna a vN ›" and the tap opens the system installer.
 - **Reopening the display.** Reinstalling resets HyperOS autostart, so `MY_PACKAGE_REPLACED` is skipped. When the user taps "Aggiorna", the app sets an alarm 45 s ahead that brings the display back.
+- **The system installer** (Xiaomi security scan) installs without asking once its scan passes, then shows "Open". So the only tap is "Aggiorna" on the display.
+- **Autostart.** Every install resets HyperOS autostart (MIUI op 10008) to "ignore". Without it, the reopen alarm is refused as a background activity launch (`BAL_BLOCK`, `balAllowedByPiCreator: NONE`), and the 06:00 wake-up and the start after boot are probably refused too.
