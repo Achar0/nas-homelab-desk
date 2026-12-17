@@ -16,6 +16,17 @@ The server side (`GET /api/desk`, `POST /api/desk/battery`, the ntfy reminders) 
 - Screen kept on 06:00–23:00. At 23:00 the normal timeout turns it off; at 06:00 an alarm clock brings it back. Starts by itself after a reboot. Back does nothing on the display.
 - **Settings:** hold **two fingers for 2 s**. You set Home's address and the token there; "Prova" tests what is typed without saving it.
 
+## Updates (OTA)
+
+Push to `main` and the phone updates itself, no laptop needed:
+
+1. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the APK signed with our key and publishes it as Release `v<N>`, where N is the commit count (also the app's `versionCode`). If a test fails, no Release is published.
+2. The app checks the latest Release at start and every 6 h between 06:00 and 23:00, or right away with **Cerca aggiornamenti** in Settings, which also shows the installed version.
+3. It downloads the APK, installs it over itself and reopens the display about 5 s later.
+
+- **Signing:** the laptop's debug keystore (`~/.android/debug.keystore`) is the repo secret `DEBUG_KEYSTORE_B64`. If it is lost, updates stop: Android refuses an APK signed with another key. In that case, uninstall and reinstall over USB.
+- **A bad version:** push a fix. USB install is the last resort.
+
 ## Build
 
 Kotlin + Jetpack Compose, no third-party libraries. minSdk 34, targetSdk 36.
@@ -33,6 +44,7 @@ SDK used: command-line tools 17093898, platform 36, build-tools 36.1.0, JDK 21.
 3. `adb shell pm grant it.achar0.desk android.permission.READ_CALENDAR`
 4. `adb shell cmd appops set it.achar0.desk 10008 allow` (HyperOS autostart)
 5. `adb shell dumpsys deviceidle whitelist +it.achar0.desk`
+6. `adb shell appops set it.achar0.desk REQUEST_INSTALL_PACKAGES allow` (lets it install its own updates)
 
 ## Configure without typing the token
 
