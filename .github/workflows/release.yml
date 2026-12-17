@@ -18,11 +18,11 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0   # versionCode = commit count, needs the whole history
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -33,11 +33,19 @@ jobs:
         run: |
           # without our key the APK could never update the installed app: stop here
           test -n "$KEYSTORE" || { echo "DEBUG_KEYSTORE_B64 is not set"; exit 1; }
-          mkdir -p ~/.android
-          echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/desk.keystore"
+          echo "DESK_KEYSTORE=$RUNNER_TEMP/desk.keystore" >> "$GITHUB_ENV"
 
       - name: Test and build
         run: ./gradlew --no-configuration-cache testDebugUnitTest assembleDebug
+
+      - name: Check the signature
+        run: |
+          # the key the phone's app was installed with; anything else would be refused on the phone
+          APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk \
+            | grep -q "SHA-256 digest: 32dde2fae6fa60fc12b9546cb3151ee617d5e8937688589da839ea5791db3169" \
+            || { echo "APK not signed with the desk key"; exit 1; }
 
       - name: Publish
         env:

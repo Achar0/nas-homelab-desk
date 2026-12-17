@@ -18,6 +18,17 @@ android {
     versionName = "v$commitCount"
   }
 
+  // OTA: every APK must carry the same key, or the phone refuses the update. The laptop's debug keystore;
+  // CI gets the same file from the DEBUG_KEYSTORE_B64 secret through DESK_KEYSTORE.
+  signingConfigs {
+    getByName("debug") {
+      storeFile = file(System.getenv("DESK_KEYSTORE") ?: "${System.getProperty("user.home")}/.android/debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = false
