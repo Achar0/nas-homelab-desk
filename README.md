@@ -21,7 +21,7 @@ The server side (`GET /api/desk`, `POST /api/desk/battery`, the ntfy reminders) 
 Push to `main` and the phone updates itself, no laptop needed:
 
 1. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the APK signed with our key and publishes it as Release `v<N>`, where N is the commit count (also the app's `versionCode`). If a test fails, no Release is published.
-2. The app checks the latest Release at start and every 6 h between 06:00 and 23:00, or right away with **Cerca aggiornamenti** in Settings, which also shows the installed version.
+2. The app checks the latest Release at start and every 6 h between 06:00 and 23:00, or right away with **Cerca aggiornamenti** in Settings, which also shows the installed version and the outcome of the last check (for example "22:19 · non riuscito: HTTP 403"; details in `adb logcat -s DeskUpdater`).
 3. It downloads the APK, installs it over itself and reopens the display about 5 s later.
 
 - **Signing:** the laptop's debug keystore (`~/.android/debug.keystore`) is the repo secret `DEBUG_KEYSTORE_B64`. If it is lost, updates stop: Android refuses an APK signed with another key. In that case, uninstall and reinstall over USB.
