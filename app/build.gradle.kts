@@ -3,8 +3,9 @@ plugins {
   alias(libs.plugins.compose.compiler)
 }
 
-val commitCount = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
-  .standardOutput.asText.get().trim().toInt()
+// DESK_VERSION_CODE: only to test an update over USB (install an older number, let it update itself)
+val commitCount = System.getenv("DESK_VERSION_CODE")?.toInt()
+  ?: providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim().toInt()
 
 android {
   namespace = "it.achar0.desk"

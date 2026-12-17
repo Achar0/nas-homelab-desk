@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 
 /** Home's address and token. Opened on first run and by a two-finger hold on the display. */
 @Composable
-fun SettingsScreen(prefs: Prefs, updater: Updater, onDone: () -> Unit) {
+fun SettingsScreen(prefs: Prefs, updater: Updater, onReady: (Int) -> Unit, onDone: () -> Unit) {
   var url by remember { mutableStateOf(prefs.url) }
   var token by remember { mutableStateOf(prefs.token) }
   var result by remember { mutableStateOf("") }
@@ -74,7 +74,7 @@ fun SettingsScreen(prefs: Prefs, updater: Updater, onDone: () -> Unit) {
         scope.launch {
           update = when (val r = withContext(Dispatchers.IO) { updater.check() }) {
             UpdateResult.UpToDate -> "Già aggiornata"
-            is UpdateResult.Installing -> "Installo v${r.version}…"
+            is UpdateResult.Ready -> { onReady(r.version); "v${r.version} pronta: tocca «Aggiorna» sul display" }
             UpdateResult.Failed -> "Controllo non riuscito"
           }
         }

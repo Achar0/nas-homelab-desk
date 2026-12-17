@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
   private var battery by mutableStateOf<Battery?>(null)
   private var drift by mutableStateOf(0f to 0f)
   private var settings by mutableStateOf(false)
+  private var update by mutableStateOf<Int?>(null)   // downloaded version, shown as "Aggiorna a vN" 
 
   private lateinit var updater: Updater
   private var updateCheckedAt = 0L   // 0: check right after start
@@ -93,10 +94,13 @@ class MainActivity : ComponentActivity() {
       // Back closes Settings; on the display it does nothing, so a stray swipe can't leave it
       BackHandler { if (settings) settings = false }
       if (settings) {
-        SettingsScreen(prefs, updater) { settings = false; lifecycleScope.launch { poll() } }
+        SettingsScreen(prefs, updater, onReady = { update = it }) { settings = false; lifecycleScope.launch { poll() } }
       } else {
         DeskScreen(
-          DeskState(now, plan, desk, nasLine(desk, failures, badToken), battery, drift.first.dp, drift.second.dp),
+          DeskState(
+            now, plan, desk, nasLine(desk, failures, badToken), battery, drift.first.dp, drift.second.dp,
+            update, onUpdate = { update = null; updater.install() },
+          ),
           Modifier.pointerInput(Unit) { twoFingerHold { settings = true } },
         )
       }
@@ -156,7 +160,8 @@ class MainActivity : ComponentActivity() {
       val t = System.currentTimeMillis()
       if (awake && updateDue(updateCheckedAt, t)) {   // never at night: the screen is off, a prompt would wait unseen
         updateCheckedAt = t
-        withContext(Dispatchers.IO) { updater.check() }
+        val r = withContext(Dispatchers.IO) { updater.check() }
+        if (r is UpdateResult.Ready) update = r.version
       }
       delay(POLL_MS)
     }

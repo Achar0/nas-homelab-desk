@@ -18,14 +18,21 @@ The server side (`GET /api/desk`, `POST /api/desk/battery`, the ntfy reminders) 
 
 ## Updates (OTA)
 
-Push to `main` and the phone updates itself, no laptop needed:
+Push to `main`, then one tap on the phone. No laptop or cable needed:
 
-1. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the APK signed with our key and publishes it as Release `v<N>`, where N is the commit count (also the app's `versionCode`). If a test fails, no Release is published.
-2. The app checks the latest Release at start and every 6 h between 06:00 and 23:00, or right away with **Cerca aggiornamenti** in Settings, which also shows the installed version and the outcome of the last check (for example "22:19 · non riuscito: HTTP 403"; details in `adb logcat -s DeskUpdater`).
-3. It downloads the APK, installs it over itself and reopens the display about 5 s later.
+1. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the APK signed with our key, checks the key's fingerprint and publishes the APK as Release `v<N>`. N is the commit count, which is also the app's `versionCode`. If a test fails, no Release is published.
+2. The app checks the latest Release at start and every 6 h between 06:00 and 23:00, or right away with **Cerca aggiornamenti** in Settings. Settings also show the installed version and the outcome of the last check, for example "22:19 · non riuscito: HTTP 403"; the details are in `adb logcat -s DeskUpdater`.
+3. When a newer version is downloaded, the display shows **"Aggiorna a vN ›"** above the NAS line. Tap it, then tap **Installa** in the system installer. About 45 s later the display comes back by itself, whether the update was installed or cancelled.
 
-- **Signing:** the laptop's debug keystore (`~/.android/debug.keystore`) is the repo secret `DEBUG_KEYSTORE_B64`. If it is lost, updates stop: Android refuses an APK signed with another key. In that case, uninstall and reinstall over USB.
-- **A bad version:** push a fix. USB install is the last resort.
+**Why a tap is needed.** HyperOS refuses to let an app install itself through Android's PackageInstaller. The log says `assertCallerAndPackage … Permission denied`, even after every Google check has allowed the install. The system installer is allowed to do it, but it asks for confirmation.
+
+**Play Protect.** On this phone, "Scan apps with Play Protect" is off (Play Store → Play Protect → ⚙). With it on, the self-updating app is labelled "Harmful app blocked" and the install has no "install anyway" option.
+
+**Signing.** The key is the laptop's debug keystore (`~/.android/debug.keystore`), stored as the repo secret `DEBUG_KEYSTORE_B64` and passed to Gradle as `DESK_KEYSTORE`. If the key is lost, updates stop: Android refuses an APK signed with another key. Then you have to uninstall the app and reinstall it over USB.
+
+**A bad version.** Push a fix. Installing over USB is the last resort.
+
+**Testing an update over USB.** Build with `DESK_VERSION_CODE=<an older number>` and install that build. The app will then offer the latest Release.
 
 ## Build
 
@@ -44,7 +51,7 @@ SDK used: command-line tools 17093898, platform 36, build-tools 36.1.0, JDK 21.
 3. `adb shell pm grant it.achar0.desk android.permission.READ_CALENDAR`
 4. `adb shell cmd appops set it.achar0.desk 10008 allow` (HyperOS autostart)
 5. `adb shell dumpsys deviceidle whitelist +it.achar0.desk`
-6. `adb shell appops set it.achar0.desk REQUEST_INSTALL_PACKAGES allow` (lets it install its own updates)
+6. `adb shell appops set it.achar0.desk REQUEST_INSTALL_PACKAGES allow` (lets it hand updates to the system installer)
 
 ## Configure without typing the token
 

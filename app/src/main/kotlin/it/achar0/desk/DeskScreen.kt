@@ -1,6 +1,7 @@
 package it.achar0.desk
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,8 @@ data class DeskState(
   val battery: Battery?,
   val driftX: Dp,
   val driftY: Dp,
+  val update: Int? = null,     // a downloaded version waiting for a tap
+  val onUpdate: () -> Unit = {},
 )
 
 @Composable
@@ -79,6 +82,12 @@ fun DeskScreen(s: DeskState, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(8.dp))
         WeatherBlock(s.desk)
         Spacer(Modifier.weight(1f))
+        s.update?.let {
+          Text(
+            "Aggiorna a v$it ›", color = AMBER, fontSize = 20.sp,
+            modifier = Modifier.clickable(onClick = s.onUpdate).padding(vertical = 8.dp),
+          )
+        }
         Text(
           s.nas.first, color = if (s.nas.second) AMBER else SECONDARY, fontSize = 20.sp,
           maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,

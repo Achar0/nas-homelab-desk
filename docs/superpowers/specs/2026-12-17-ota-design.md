@@ -31,3 +31,10 @@ Changing the app must not need the laptop, a USB cable, or an assistant with adb
 ## Left to the builder
 
 File layout, names, how the download is stored (app cache), error handling (any failure: try again at the next check).
+
+## Found during the build (2026-12-17)
+
+- **CI signing key.** Writing the keystore to `~/.android` on the runner was not enough: v13 came out signed with a new key. Fix: an explicit `signingConfig` that reads `DESK_KEYSTORE`, plus a CI step that checks the certificate's SHA-256 before publishing.
+- **Play Protect** blocked the self-update as "Harmful app blocked", with no way to override it. Its app scanning is now off on this phone.
+- **HyperOS** refuses self-installs through PackageInstaller (`assertCallerAndPackage: Permission denied`), whatever the user-action setting. So the design's "one tap" fallback is now the only path: the display shows "Aggiorna a vN ›" and the tap opens the system installer.
+- **Reopening the display.** Reinstalling resets HyperOS autostart, so `MY_PACKAGE_REPLACED` is skipped. When the user taps "Aggiorna", the app sets an alarm 45 s ahead that brings the display back.

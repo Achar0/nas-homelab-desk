@@ -6,9 +6,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- setAlarmClock() for the 06:00 wake-up and the start after boot -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <!-- OTA: the app installs new Releases of itself, without the "Install?" prompt where Android allows it -->
+    <!-- OTA: hands downloaded Releases to the system installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:allowBackup="false"
@@ -37,6 +36,15 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="it.achar0.desk.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false">
