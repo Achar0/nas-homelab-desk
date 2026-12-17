@@ -23,6 +23,8 @@ object Wake {
     am.setAlarmClock(AlarmManager.AlarmClockInfo(epochMs, pi), pi)
   }
 
+  fun cancel(ctx: Context, code: Int) = ctx.getSystemService(AlarmManager::class.java).cancel(activity(ctx, code))
+
   fun nextMorning(ctx: Context) = at(ctx, nextWake(ZonedDateTime.now()).toInstant().toEpochMilli())
 }
 

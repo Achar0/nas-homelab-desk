@@ -10,6 +10,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private const val LATEST = "https://api.github.com/repos/Achar0/nas-homelab-desk/releases/latest"
+private const val REOPEN_CODE = 2
+private const val REOPEN_AFTER_MS = 45_000L   // an install takes ~5 s; the alarm must not fire before it ends
 
 sealed interface UpdateResult {
   data object UpToDate : UpdateResult
@@ -61,6 +63,9 @@ class Updater(private val ctx: Context) {
           ctx, 0, Intent(ctx, UpdateReceiver::class.java),
           PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,   // the installer adds the status extras
         )
+        // Reopen the display after the update with an alarm set now: alarms survive the replace, while
+        // HyperOS skips MY_PACKAGE_REPLACED when it has reset the app's autostart permission.
+        Wake.at(ctx, System.currentTimeMillis() + REOPEN_AFTER_MS, REOPEN_CODE)
         s.commit(status.intentSender)
       }
     } catch (e: Exception) {
@@ -74,12 +79,16 @@ class Updater(private val ctx: Context) {
 class UpdateReceiver : BroadcastReceiver() {
   override fun onReceive(ctx: Context, intent: Intent) {
     if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-      Wake.at(ctx, System.currentTimeMillis() + 5_000, code = 2)   // same start as after a reboot
+      Wake.at(ctx, System.currentTimeMillis() + 5_000, REOPEN_CODE)   // sooner than the pre-set alarm, when allowed
       Wake.nextMorning(ctx)
       return
     }
     val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+    if (status != PackageInstaller.STATUS_PENDING_USER_ACTION && status != PackageInstaller.STATUS_SUCCESS) {
+      Wake.cancel(ctx, REOPEN_CODE)   // failed: the display is still running, nothing to reopen
+    }
     if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+      Wake.cancel(ctx, REOPEN_CODE)   // the alarm would cover the prompt; after the tap it reopens via the broadcast or by hand
       intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
         ?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }   // the system's "Install?" prompt
     }
