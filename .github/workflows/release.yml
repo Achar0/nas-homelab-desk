@@ -1,0 +1,48 @@
+# Every push to main: run the tests, build the APK signed with our key, publish it as Release v<N>.
+# The app on the desk phone checks the latest Release and installs it by itself.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # create the Release
+
+concurrency:
+  group: release
+  cancel-in-progress: false   # never skip a version halfway through publishing
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # versionCode = commit count, needs the whole history
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          # without our key the APK could never update the installed app: stop here
+          test -n "$KEYSTORE" || { echo "DEBUG_KEYSTORE_B64 is not set"; exit 1; }
+          mkdir -p ~/.android
+          echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+
+      - name: Test and build
+        run: ./gradlew --no-configuration-cache testDebugUnitTest assembleDebug
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(git rev-list --count HEAD)
+          cp app/build/outputs/apk/debug/app-debug.apk "desk-v$N.apk"
+          gh release create "v$N" "desk-v$N.apk" --title "v$N" --notes "$(git log -1 --format=%s)"

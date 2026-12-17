@@ -3,6 +3,9 @@ plugins {
   alias(libs.plugins.compose.compiler)
 }
 
+val commitCount = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
+  .standardOutput.asText.get().trim().toInt()
+
 android {
   namespace = "it.achar0.desk"
   compileSdk = 36
@@ -10,8 +13,9 @@ android {
     applicationId = "it.achar0.desk"
     minSdk = 34
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // OTA: the version is the commit count, so the laptop and CI give the same number for the same commit
+    versionCode = commitCount
+    versionName = "v$commitCount"
   }
 
   buildTypes {
