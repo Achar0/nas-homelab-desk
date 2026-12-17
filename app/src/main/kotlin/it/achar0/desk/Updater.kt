@@ -1,0 +1,87 @@
+package it.achar0.desk
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+private const val LATEST = "https://api.github.com/repos/Achar0/nas-homelab-desk/releases/latest"
+
+sealed interface UpdateResult {
+  data object UpToDate : UpdateResult
+  data class Installing(val version: Int) : UpdateResult
+  data object Failed : UpdateResult
+}
+
+/** Self-update from the repo's GitHub Releases. Blocking: call it off the main thread. Never throws. */
+class Updater(private val ctx: Context) {
+  fun installed(): Int = ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode.toInt()
+
+  fun check(): UpdateResult = try {
+    val release = newerRelease(String(fetch(LATEST)), installed())
+    if (release == null) UpdateResult.UpToDate
+    else { install(download(release.apkUrl)); UpdateResult.Installing(release.version) }
+  } catch (e: Exception) { UpdateResult.Failed }   // network, disk, installer: try again at the next check
+
+  private fun fetch(url: String): ByteArray {
+    val c = URL(url).openConnection() as HttpURLConnection
+    c.connectTimeout = 10_000
+    c.readTimeout = 30_000
+    c.setRequestProperty("Accept", "application/vnd.github+json")
+    c.setRequestProperty("User-Agent", "desk-updater")   // GitHub's API refuses requests without one
+    try {
+      check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
+      return c.inputStream.use { it.readBytes() }
+    } finally { c.disconnect() }
+  }
+
+  private fun download(url: String): File =
+    File(ctx.cacheDir, "update.apk").also { it.writeBytes(fetch(url)) }   // ~10 MB, fits in memory
+
+  /** The app replaces itself. With USER_ACTION_NOT_REQUIRED Android may skip the "Install?" prompt;
+   *  if it still wants one, UpdateReceiver shows it. Android refuses an APK not signed with our key. */
+  private fun install(apk: File) {
+    val installer = ctx.packageManager.packageInstaller
+    val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+      setAppPackageName(ctx.packageName)
+      setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+      setSize(apk.length())
+    }
+    val id = installer.createSession(params)
+    try {
+      installer.openSession(id).use { s ->
+        apk.inputStream().use { input ->
+          s.openWrite("desk.apk", 0, apk.length()).use { out -> input.copyTo(out); s.fsync(out) }
+        }
+        val status = PendingIntent.getBroadcast(
+          ctx, 0, Intent(ctx, UpdateReceiver::class.java),
+          PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,   // the installer adds the status extras
+        )
+        s.commit(status.intentSender)
+      }
+    } catch (e: Exception) {
+      installer.abandonSession(id)
+      throw e
+    }
+  }
+}
+
+/** Install status, and "we were just replaced" → bring the display back. */
+class UpdateReceiver : BroadcastReceiver() {
+  override fun onReceive(ctx: Context, intent: Intent) {
+    if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+      Wake.at(ctx, System.currentTimeMillis() + 5_000, code = 2)   // same start as after a reboot
+      Wake.nextMorning(ctx)
+      return
+    }
+    val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+    if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+      intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        ?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }   // the system's "Install?" prompt
+    }
+  }
+}

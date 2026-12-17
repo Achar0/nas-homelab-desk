@@ -63,6 +63,9 @@ class MainActivity : ComponentActivity() {
   private var drift by mutableStateOf(0f to 0f)
   private var settings by mutableStateOf(false)
 
+  private lateinit var updater: Updater
+  private var updateCheckedAt = 0L   // 0: check right after start
+
   private var reported: Battery? = null
   private var reportedAt = 0L
 
@@ -74,6 +77,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     prefs = Prefs(this)
     calendar = CalendarSource(this)
+    updater = Updater(this)
     settings = !prefs.configured
     fullscreen()
     if (checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
@@ -89,7 +93,7 @@ class MainActivity : ComponentActivity() {
       // Back closes Settings; on the display it does nothing, so a stray swipe can't leave it
       BackHandler { if (settings) settings = false }
       if (settings) {
-        SettingsScreen(prefs) { settings = false; lifecycleScope.launch { poll() } }
+        SettingsScreen(prefs, updater) { settings = false; lifecycleScope.launch { poll() } }
       } else {
         DeskScreen(
           DeskState(now, plan, desk, nasLine(desk, failures, badToken), battery, drift.first.dp, drift.second.dp),
@@ -147,7 +151,13 @@ class MainActivity : ComponentActivity() {
 
   private suspend fun pollLoop() {
     while (true) {
-      if (prefs.configured && isAwake(ZonedDateTime.now().toLocalTime())) poll()
+      val awake = isAwake(ZonedDateTime.now().toLocalTime())
+      if (prefs.configured && awake) poll()
+      val t = System.currentTimeMillis()
+      if (awake && updateDue(updateCheckedAt, t)) {   // never at night: the screen is off, a prompt would wait unseen
+        updateCheckedAt = t
+        withContext(Dispatchers.IO) { updater.check() }
+      }
       delay(POLL_MS)
     }
   }

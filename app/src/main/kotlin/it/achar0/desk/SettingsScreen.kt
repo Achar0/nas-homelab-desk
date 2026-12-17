@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
@@ -30,10 +31,11 @@ import kotlinx.coroutines.withContext
 
 /** Home's address and token. Opened on first run and by a two-finger hold on the display. */
 @Composable
-fun SettingsScreen(prefs: Prefs, onDone: () -> Unit) {
+fun SettingsScreen(prefs: Prefs, updater: Updater, onDone: () -> Unit) {
   var url by remember { mutableStateOf(prefs.url) }
   var token by remember { mutableStateOf(prefs.token) }
   var result by remember { mutableStateOf("") }
+  var update by remember { mutableStateOf("") }
   val scope = rememberCoroutineScope()
 
   Column(
@@ -64,6 +66,20 @@ fun SettingsScreen(prefs: Prefs, onDone: () -> Unit) {
       Button({ prefs.url = url; prefs.token = token; onDone() }) { Text("Salva") }
       TextButton(onDone) { Text("Chiudi") }
       Text(result, color = Color.White, fontSize = 18.sp, modifier = Modifier.padding(start = 8.dp).width(260.dp))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text("Versione v${updater.installed()}", color = Color.White, fontSize = 18.sp)
+      TextButton({
+        update = "Controllo…"
+        scope.launch {
+          update = when (val r = withContext(Dispatchers.IO) { updater.check() }) {
+            UpdateResult.UpToDate -> "Già aggiornata"
+            is UpdateResult.Installing -> "Installo v${r.version}…"
+            UpdateResult.Failed -> "Controllo non riuscito"
+          }
+        }
+      }) { Text("Cerca aggiornamenti") }
+      Text(update, color = Color.White, fontSize = 18.sp)
     }
   }
 }
