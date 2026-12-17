@@ -5,11 +5,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.util.Log
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
 private const val LATEST = "https://api.github.com/repos/Achar0/nas-homelab-desk/releases/latest"
+private const val TAG = "DeskUpdater"
 private const val REOPEN_CODE = 2
 private const val REOPEN_AFTER_MS = 45_000L   // an install takes ~5 s; the alarm must not fire before it ends
 
@@ -23,11 +25,31 @@ sealed interface UpdateResult {
 class Updater(private val ctx: Context) {
   fun installed(): Int = ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode.toInt()
 
-  fun check(): UpdateResult = try {
-    val release = newerRelease(String(fetch(LATEST)), installed())
-    if (release == null) UpdateResult.UpToDate
-    else { install(download(release.apkUrl)); UpdateResult.Installing(release.version) }
-  } catch (e: Exception) { UpdateResult.Failed }   // network, disk, installer: try again at the next check
+  /** What the last check did, for Settings: "22:19 · non riuscito: HTTP 403". */
+  var lastStatus: String
+    get() = prefs.getString("update_status", "") ?: ""
+    private set(v) = prefs.edit().putString("update_status", v).apply()
+  private val prefs = ctx.getSharedPreferences("desk", Context.MODE_PRIVATE)
+
+  fun check(): UpdateResult {
+    val result = try {
+      val release = newerRelease(String(fetch(LATEST)), installed())
+      if (release == null) UpdateResult.UpToDate
+      else { install(download(release.apkUrl)); UpdateResult.Installing(release.version) }
+    } catch (e: Exception) {   // network, disk, installer: try again at the next check
+      Log.w(TAG, "update check failed", e)
+      lastStatus = "${now()} · non riuscito: ${e.message ?: e.javaClass.simpleName}"
+      return UpdateResult.Failed
+    }
+    lastStatus = "${now()} · " + when (result) {
+      is UpdateResult.Installing -> "installo v${result.version}"
+      else -> "già aggiornata"
+    }
+    Log.i(TAG, lastStatus)
+    return result
+  }
+
+  private fun now() = java.time.LocalTime.now().withNano(0).withSecond(0).toString()
 
   private fun fetch(url: String): ByteArray {
     val c = URL(url).openConnection() as HttpURLConnection
@@ -84,6 +106,7 @@ class UpdateReceiver : BroadcastReceiver() {
       return
     }
     val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+    Log.i(TAG, "install status $status: ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
     if (status != PackageInstaller.STATUS_PENDING_USER_ACTION && status != PackageInstaller.STATUS_SUCCESS) {
       Wake.cancel(ctx, REOPEN_CODE)   // failed: the display is still running, nothing to reopen
     }

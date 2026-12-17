@@ -81,5 +81,6 @@ fun SettingsScreen(prefs: Prefs, updater: Updater, onDone: () -> Unit) {
       }) { Text("Cerca aggiornamenti") }
       Text(update, color = Color.White, fontSize = 18.sp)
     }
+    if (updater.lastStatus.isNotEmpty()) Text("Ultimo controllo: ${updater.lastStatus}", color = Color.Gray, fontSize = 16.sp)
   }
 }
