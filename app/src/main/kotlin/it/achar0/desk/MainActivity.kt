@@ -11,12 +11,29 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -34,6 +51,8 @@ import kotlinx.coroutines.withContext
 
 private const val POLL_MS = 60_000L
 private const val DRIFT_DP = 6f      // burn-in care: the whole layout moves a little once a minute
+private const val DETAILS_MS = 30_000L   // detail screens refresh this often while shown
+private const val PAGES = 6
 private const val HOLD_MS = 2_000L   // Settings: two fingers held this long (one finger opened them by accident)
 
 /** Calls `onHold` when two fingers stay down for HOLD_MS; lifting either one first cancels. */
@@ -56,8 +75,13 @@ class MainActivity : ComponentActivity() {
 
   private var now by mutableStateOf(ZonedDateTime.now())
   private var plan by mutableStateOf<Plan?>(null)
+  private var agenda by mutableStateOf<Agenda?>(null)
+  private var details by mutableStateOf(DetailsView(null, 0L, null))
+  private var home by mutableIntStateOf(0)   // bumped to send the pager back to the main screen
+  private var page = 0                     // the settled page, read by the minute tick
+  private var lastTouch = System.currentTimeMillis()
   private var desk by mutableStateOf<Desk?>(null)
-  private var failures by mutableStateOf(0)
+  private var failures by mutableIntStateOf(0)
   private var badToken by mutableStateOf(false)
   private var battery by mutableStateOf<Battery?>(null)
   private var drift by mutableStateOf(0f to 0f)
@@ -98,16 +122,68 @@ class MainActivity : ComponentActivity() {
       if (settings) {
         SettingsScreen(prefs, updater, onReady = { update = it }) { settings = false; lifecycleScope.launch { poll() } }
       } else {
-        DeskScreen(
-          DeskState(
-            now, plan, desk, nasLine(desk, failures, badToken), battery, drift.first.dp, drift.second.dp,
-            update, onUpdate = { update = null; updater.install() },
-            autostart, onAutostart = { prefs.seenVersion = updater.installed(); autostart = false; updater.openAutostartSettings() },
-          ),
-          Modifier.pointerInput(Unit) { twoFingerHold { settings = true } },
-        )
+        Pages()
       }
     }
+  }
+
+  @androidx.compose.runtime.Composable
+  private fun Pages() {
+    val pager = rememberPagerState { PAGES }
+    val d = drift.first.dp to drift.second.dp
+    LaunchedEffect(home) { if (home > 0) pager.scrollToPage(0) }
+    LaunchedEffect(pager.settledPage) { page = pager.settledPage }
+    // Screens 3-6 read the details endpoint: now, then every 30 s while one of them is shown
+    LaunchedEffect(pager.settledPage in 2 until PAGES) {
+      while (pager.settledPage in 2 until PAGES) {
+        if (prefs.configured) fetchDetails()
+        delay(DETAILS_MS)
+      }
+    }
+    Box(
+      Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)
+        .pointerInput(Unit) {   // every touch postpones the return to the main screen; nothing is consumed
+          awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); lastTouch = System.currentTimeMillis() } }
+        }
+        .pointerInput(Unit) { twoFingerHold { settings = true } },
+    ) {
+      // HyperOS reads edge swipes as "back": claim the edges for the pager (Android allows 200 dp per edge)
+      HorizontalPager(pager, Modifier.fillMaxSize().systemGestureExclusion()) { i ->
+        when (i) {
+          0 -> DeskScreen(
+            DeskState(
+              now, plan, desk, nasLine(desk, failures, badToken), battery, d.first, d.second,
+              update, onUpdate = { update = null; updater.install() },
+              autostart, onAutostart = { prefs.seenVersion = updater.installed(); autostart = false; updater.openAutostartSettings() },
+            ),
+          )
+          1 -> CalendarPage(agenda, now, d)
+          2 -> WeatherPage(details, now, d)
+          3 -> NasPage(details, now, d)
+          4 -> NetworkPage(details, now, d)
+          else -> DevicesPage(details, now, d)
+        }
+      }
+      Row(
+        Modifier.align(Alignment.BottomCenter).offset(d.first, d.second).padding(bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        repeat(PAGES) { i ->
+          val on = i == pager.currentPage
+          Box(Modifier.size(7.dp).clip(CircleShape).background(if (on) PRIMARY.copy(alpha = 0.8f) else FAINT))
+        }
+      }
+    }
+  }
+
+  private suspend fun fetchDetails() {
+    val r = withContext(Dispatchers.IO) { DeskApi(prefs).details() }
+    details = if (r is DetailsFetch.Ok) DetailsView(r.details, System.currentTimeMillis(), r) else details.copy(last = r)
+  }
+
+  /** Back to the main screen once nobody has touched the display for 5 minutes (and so at 06:00). */
+  private fun maybeGoHome(t: Long) {
+    if (page != 0 && idleReturn(lastTouch, t)) home += 1
   }
 
   override fun onResume() {
@@ -116,6 +192,7 @@ class MainActivity : ComponentActivity() {
     // minute tick: at 06:00:00 it could replace today's alarm before it fires.
     Wake.nextMorning(this)
     fullscreen()
+    maybeGoHome(System.currentTimeMillis())
     tick()
   }
 
@@ -140,7 +217,9 @@ class MainActivity : ComponentActivity() {
     lifecycleScope.launch {   // the calendar provider is a disk query: keep it off the main thread
       val blocks = withContext(Dispatchers.IO) { calendar.blocks(ms - day, ms + 2 * day) }
       plan = blocks?.let { plan(it, ms, ZoneId.systemDefault()) }
+      agenda = blocks?.let { agenda(it, ms, ZoneId.systemDefault()) }
     }
+    maybeGoHome(ms)
     drift = Random.nextFloat() * 2 * DRIFT_DP - DRIFT_DP to Random.nextFloat() * 2 * DRIFT_DP - DRIFT_DP
     if (isAwake(now.toLocalTime())) {
       window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

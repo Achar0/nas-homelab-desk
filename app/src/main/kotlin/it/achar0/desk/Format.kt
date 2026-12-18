@@ -27,3 +27,27 @@ fun ago(seen: Long, now: Long): String {
     else -> "${s / 86400} g fa"
   }
 }
+
+const val STALE_MS = 2 * 60_000L
+const val IDLE_MS = 5 * 60_000L
+
+/** "aggiornato alle HH:mm" once data is older than 2 minutes; null while it is fresh. */
+fun staleLabel(at: Long, now: Long, zone: java.time.ZoneId): String? =
+  if (now - at <= STALE_MS) null
+  else "aggiornato alle " + java.time.Instant.ofEpochMilli(at).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+
+fun netwatchText(n: Int): String = when (n) {
+  0 -> "nessuna segnalazione"
+  1 -> "1 indirizzo segnalato"
+  else -> "$n indirizzi segnalati"
+}
+
+/** A detail screen with no data yet: same words as the main NAS line. null = the first fetch is running. */
+fun emptyText(last: DetailsFetch?): String = when (last) {
+  null, is DetailsFetch.Ok -> "…"
+  DetailsFetch.BadToken -> "Token non valido"
+  is DetailsFetch.Failed, DetailsFetch.Unreachable -> "NAS non raggiungibile"
+}
+
+/** Back to the main screen after 5 minutes without a touch. */
+fun idleReturn(lastTouch: Long, now: Long): Boolean = now - lastTouch >= IDLE_MS

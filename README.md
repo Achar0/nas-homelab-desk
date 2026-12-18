@@ -2,13 +2,26 @@
 
 Android app that turns a spare phone into a desk display for my homelab: today's plan from the phone's calendar, the weather, the NAS status and a battery reminder. Landscape, black, readable from the chair.
 
-The server side (`GET /api/desk`, `POST /api/desk/battery`, the ntfy reminders) lives in **[Achar0/nas-homelab](https://github.com/Achar0/nas-homelab)**, in the `home` stack (`stacks/home/desk.py`). Design and plans are in that repo under `docs/superpowers/`.
+The server side (`GET /api/desk`, `GET /api/desk/details`, `POST /api/desk/battery`, the ntfy reminders) lives in **[Achar0/nas-homelab](https://github.com/Achar0/nas-homelab)**, in the `home` stack (`stacks/home/desk.py`). Design and plans are in that repo under `docs/superpowers/`.
 
 ## What it shows
 
 - **Left:** today's calendar, read on the phone from the synced Google account and never sent to the NAS. All-day events (and timed ones of 24 h or more) on top, the block in progress with a progress bar, then the next two (three when nothing is running). When today is over it shows tomorrow's first blocks.
 - **Right:** battery, clock, weather with a tip in Italian, and one NAS line: "NAS ✓ tutto ok", the first attention title plus a count, "NAS non raggiungibile" after 3 failed polls, or "Token non valido".
 - Long titles wrap to two lines before "…". The layout drifts up to 6 dp once a minute (AMOLED burn-in).
+
+## Screens
+
+Swipe sideways, like the iPhone's StandBy. Dots at the bottom show where you are.
+
+1. **Main:** the screen above.
+2. **Calendar:** today and tomorrow side by side, every event with its time range; past ones dimmed, the running one marked "ORA".
+3. **Weather:** the next 12 hours (temperature, chance of rain), then tomorrow and the day after (min / max).
+4. **NAS:** free space with a fill bar, then RAID, disk temperatures and SMART.
+5. **Network:** last speedtest against its usual value, the NAS's traffic right now, Netwatch.
+6. **Devices:** Tailscale devices (offline ones with "2 h fa") and the devices the NAS saw on the home network, named by AdGuard or the router.
+
+Screens 3–6 read `GET /api/desk/details` only while one of them is shown: on arrival, then every 30 s. Data older than 2 minutes says "aggiornato alle HH:mm"; a part the NAS could not read shows "—". After 5 minutes without a touch the display goes back to the main screen. The display claims its edges so HyperOS doesn't read a swipe as "back"; Android allows this only for 200 dp per edge, so start a swipe away from the corners if it goes back anyway.
 
 ## How it behaves
 

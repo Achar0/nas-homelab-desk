@@ -1,5 +1,6 @@
 package it.achar0.desk
 
+import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,7 +31,7 @@ fun parseDetails(json: String): Details {
   val weather = o.obj("weather")?.let { w ->
     WeatherDetails(
       w.arr("hours")?.map { Hour(it.getLong("t"), it.getString("icon"), it.getInt("temp"), it.optInt("rain")) } ?: emptyList(),
-      w.arr("days")?.map { Day(it.getString("date"), it.getString("icon"), it.getInt("min"), it.getInt("max"), it.optInt("rain")) } ?: emptyList(),
+      w.arr("days")?.map { Day(LocalDate.parse(it.getString("date")).toString(), it.getString("icon"), it.getInt("min"), it.getInt("max"), it.optInt("rain")) } ?: emptyList(),
     )
   }
   val storage = o.obj("storage")?.let { s ->
@@ -53,9 +54,10 @@ sealed interface DetailsFetch {
   data object Unreachable : DetailsFetch
 }
 
-/** Same rules as [fetchOf]: `body` is read only on 200; a body that isn't our JSON counts as unreachable. */
+/** Same rules as [fetchOf]: `body` is read only on 200; a body that isn't our JSON (or has a bad date)
+ *  counts as unreachable, so the screens never draw malformed data. */
 fun detailsOf(code: Int, body: () -> String): DetailsFetch = when (code) {
-  200 -> try { DetailsFetch.Ok(parseDetails(body())) } catch (e: org.json.JSONException) { DetailsFetch.Unreachable }
+  200 -> try { DetailsFetch.Ok(parseDetails(body())) } catch (e: RuntimeException) { DetailsFetch.Unreachable }
   401 -> DetailsFetch.BadToken
   else -> DetailsFetch.Failed(code)
 }

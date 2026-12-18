@@ -37,14 +37,14 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
-private val PRIMARY = Color(0xFFEDEDED)
-private val SECONDARY = Color(0xFF8E8E93)
-private val FAINT = Color(0xFF3A3A3C)
-private val AMBER = Color(0xFFFFB340)
-private val RED = Color(0xFFFF6961)
-private val GREEN = Color(0xFF30D158)
-private val IT = Locale.ITALIAN
-private val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+internal val PRIMARY = Color(0xFFEDEDED)
+internal val SECONDARY = Color(0xFF8E8E93)
+internal val FAINT = Color(0xFF3A3A3C)
+internal val AMBER = Color(0xFFFFB340)
+internal val RED = Color(0xFFFF6961)
+internal val GREEN = Color(0xFF30D158)
+internal val IT = Locale.ITALIAN
+internal val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Everything the screen shows, gathered by MainActivity. */
 data class DeskState(
@@ -106,7 +106,7 @@ private fun dateLine(now: ZonedDateTime): String {
   return "$day ${now.dayOfMonth} ${now.month.getDisplayName(TextStyle.FULL, IT)}"
 }
 
-private fun hm(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).atZone(zone).format(HM)
+internal fun hm(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).atZone(zone).format(HM)
 
 @Composable
 private fun PlanColumn(plan: Plan?, now: ZonedDateTime) {
@@ -149,12 +149,12 @@ private fun PlanColumn(plan: Plan?, now: ZonedDateTime) {
 }
 
 @Composable
-private fun Line(
+internal fun Line(
   text: String, color: Color, size: TextUnit, weight: FontWeight = FontWeight.Normal, align: TextAlign? = null,
 ) = Text(text, color = color, fontSize = size, fontWeight = weight, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = align)
 
 @Composable
-private fun Dot(color: Int, size: Dp, modifier: Modifier = Modifier) =
+internal fun Dot(color: Int, size: Dp, modifier: Modifier = Modifier) =
   Box(modifier.size(size).clip(CircleShape).background(if (color == 0) SECONDARY else Color(color)))
 
 @Composable

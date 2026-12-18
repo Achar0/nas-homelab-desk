@@ -42,6 +42,11 @@ class DetailsTest {
     assertEquals(DetailsFetch.Unreachable, detailsOf(200) { "<html>" })
     assertEquals(1L, (detailsOf(200) { """{"now": 1}""" } as DetailsFetch.Ok).details.now)
   }
+
+  @Test fun bad_date_is_unreachable_not_a_crash() {
+    val json = """{"now": 1, "weather": {"hours": [], "days": [{"date": "domani", "icon": "x", "min": 1, "max": 2, "rain": 0}]}}"""
+    assertEquals(DetailsFetch.Unreachable, detailsOf(200) { json })
+  }
 }
 
 class FormatTest {
@@ -64,5 +69,33 @@ class FormatTest {
     assertEquals("1 min fa", ago(now - 90, now))
     assertEquals("2 h fa", ago(now - 7200, now))
     assertEquals("3 g fa", ago(now - 3 * 86400, now))
+  }
+}
+
+class ScreenTextTest {
+  private val zone = java.time.ZoneId.of("Europe/Rome")
+  private val at = java.time.LocalDateTime.of(2026, 12, 18, 14, 5).atZone(zone).toInstant().toEpochMilli()
+
+  @Test fun stale_after_two_minutes() {
+    assertNull(staleLabel(at, at + 119_000, zone))
+    assertEquals("aggiornato alle 14:05", staleLabel(at, at + 121_000, zone))
+  }
+
+  @Test fun netwatch_wording() {
+    assertEquals("nessuna segnalazione", netwatchText(0))
+    assertEquals("1 indirizzo segnalato", netwatchText(1))
+    assertEquals("3 indirizzi segnalati", netwatchText(3))
+  }
+
+  @Test fun empty_state_like_the_nas_line() {
+    assertEquals("Token non valido", emptyText(DetailsFetch.BadToken))
+    assertEquals("NAS non raggiungibile", emptyText(DetailsFetch.Unreachable))
+    assertEquals("NAS non raggiungibile", emptyText(DetailsFetch.Failed(404)))
+    assertEquals("…", emptyText(null))   // first fetch still running
+  }
+
+  @Test fun idle_return_after_five_minutes() {
+    assertEquals(false, idleReturn(0, 299_999))
+    assertEquals(true, idleReturn(0, 300_000))
   }
 }
