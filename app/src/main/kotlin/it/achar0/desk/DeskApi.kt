@@ -47,6 +47,11 @@ class DeskApi(private val url: String, private val token: String) {
     try { fetchOf(c.responseCode) { c.inputStream.bufferedReader().readText() } } finally { c.disconnect() }
   } catch (e: Exception) { Fetch.Unreachable }
 
+  fun details(): DetailsFetch = try {
+    val c = open("/api/desk/details", "GET")
+    try { detailsOf(c.responseCode) { c.inputStream.bufferedReader().readText() } } finally { c.disconnect() }
+  } catch (e: Exception) { DetailsFetch.Unreachable }
+
   fun postBattery(level: Int, charging: Boolean): Boolean = try {
     val c = open("/api/desk/battery", "POST")
     try {

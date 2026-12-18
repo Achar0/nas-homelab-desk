@@ -34,3 +34,18 @@ fun plan(blocks: List<Block>, now: Long, zone: ZoneId): Plan {
   val tomorrow = timed.filter { it.start >= tomorrowStart && it.start < dayAfter }
   return Plan(allDay, null, tomorrow.take(NEXT_MAX), true)
 }
+
+/** The calendar screen: everything today (past blocks included) and tomorrow. */
+data class Agenda(val today: List<Block>, val todayAllDay: List<Block>, val tomorrow: List<Block>, val tomorrowAllDay: List<Block>)
+
+fun agenda(blocks: List<Block>, now: Long, zone: ZoneId): Agenda {
+  val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+  fun startOf(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+  val t0 = startOf(today)
+  val t1 = startOf(today.plusDays(1))
+  val t2 = startOf(today.plusDays(2))
+  val (long, short) = blocks.partition { it.allDay || it.end - it.start >= DAY_MS }
+  val timed = short.sortedBy { it.start }
+  fun during(list: List<Block>, from: Long, to: Long) = list.filter { it.start < to && it.end > from }
+  return Agenda(during(timed, t0, t1), during(long, t0, t1), during(timed, t1, t2), during(long, t1, t2))
+}

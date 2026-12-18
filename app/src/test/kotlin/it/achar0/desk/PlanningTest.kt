@@ -91,4 +91,25 @@ class PlanningTest {
     assertEquals(listOf("Trip"), p.allDay.map { it.title })
     assertEquals(listOf("Systems"), p.next.map { it.title })
   }
+
+  @Test fun agenda_splits_today_and_tomorrow() {
+    val blocks = listOf(
+      block("Systems", 18, 8, 15, 11, 15), block("Circuits", 18, 14, 0, 16, 0),
+      block("Lab theory", 19, 9, 0, 11, 0), block("Day after", 20, 9, 0, 10, 0),
+      allDay("Festa", 19, 20),
+    )
+    val a = agenda(blocks, ms(18, 12, 0), zone)
+    assertEquals(listOf("Systems", "Circuits"), a.today.map { it.title })   // past ones stay: the screen dims them
+    assertEquals(listOf("Lab theory"), a.tomorrow.map { it.title })
+    assertEquals(listOf("Festa"), a.tomorrowAllDay.map { it.title })
+    assertEquals(emptyList<Block>(), a.todayAllDay)
+  }
+
+  @Test fun agenda_long_timed_is_all_day() {
+    val trip = Block("Trip", ms(17, 10), ms(19, 18), 0, false)
+    val a = agenda(listOf(trip), ms(18, 9, 0), zone)
+    assertEquals(listOf("Trip"), a.todayAllDay.map { it.title })
+    assertEquals(listOf("Trip"), a.tomorrowAllDay.map { it.title })
+    assertEquals(emptyList<Block>(), a.today)
+  }
 }
