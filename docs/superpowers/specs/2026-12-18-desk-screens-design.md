@@ -114,3 +114,10 @@ Same token gate as `/api/desk`: 404 when `DESK_TOKEN` is empty, 401 for a wrong 
 - How the pager's state survives a config change.
 - The text for an empty LAN list ("nessun dispositivo visto").
 - Whether `hours` are aligned to the hour.
+
+## Found during the build (2026-12-18)
+
+- **AdGuard can't tell LAN devices apart.** It runs on Docker's bridge network, so every query reaches it from the bridge gateway, and its automatic clients are only 172.17.x, localhost and IPv6 entries.
+- **Names therefore come from the router.** Home asks the router directly for each device's reverse-DNS (PTR) name: a stdlib UDP query, all questions at once, a 1.5 s wait, cached 10 min.
+  - Order: persistent AdGuard clients, then router names, then the IP. At deploy time, 14 of 22 devices had a router name.
+- **The `ADGUARD_*` values** are single-quoted in `home/.env`, because the password broke `set -a; . ./.env` in the shell.
