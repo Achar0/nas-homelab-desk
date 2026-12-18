@@ -24,6 +24,8 @@ Push to `main`, then one tap on the phone. No laptop or cable needed:
 2. The app checks the latest Release at start and every 6 h between 06:00 and 23:00, or right away with **Cerca aggiornamenti** in Settings. Settings also show the installed version and the outcome of the last check, for example "22:19 · non riuscito: HTTP 403"; the details are in `adb logcat -s DeskUpdater`.
 3. When a newer version is downloaded, the display shows **"Aggiorna a vN ›"** above the NAS line. Tap it, then tap **Installa** in the system installer. About 45 s later the display comes back by itself, whether the update was installed or cancelled.
 
+4. After every new version the display shows **"Riattiva l'avvio automatico ›"**. Tap it to open HyperOS's autostart list (or the app's info page) and turn Desk back on. HyperOS turns autostart off on every install, over USB too. Without it, the display can't bring itself back: the 06:00 wake-up and the start after a reboot stop working. The app can't read that setting, so the line disappears once tapped.
+
 **Why a tap is needed.** HyperOS refuses to let an app install itself through Android's PackageInstaller. The log says `assertCallerAndPackage … Permission denied`, even after every Google check has allowed the install. The system installer is allowed to do it, but it asks for confirmation.
 
 **Play Protect.** On this phone, "Scan apps with Play Protect" is off (Play Store → Play Protect → ⚙). With it on, the self-updating app is labelled "Harmful app blocked" and the install has no "install anyway" option.

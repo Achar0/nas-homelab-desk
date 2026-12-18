@@ -11,5 +11,9 @@ class Prefs(ctx: Context) {
   var token: String
     get() = sp.getString("token", "") ?: ""
     set(v) = sp.edit().putString("token", v.trim()).apply()
+  /** The version whose autostart reminder was tapped. */
+  var seenVersion: Int
+    get() = sp.getInt("seen_version", 0)
+    set(v) = sp.edit().putInt("seen_version", v).apply()
   val configured: Boolean get() = url.isNotEmpty() && token.isNotEmpty()
 }

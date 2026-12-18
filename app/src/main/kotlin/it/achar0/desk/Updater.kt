@@ -61,6 +61,15 @@ class Updater(private val ctx: Context) {
     )
   }
 
+  /** HyperOS's autostart list; the app's info page (which has the same switch) if that screen is missing. */
+  fun openAutostartSettings() {
+    val miui = Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+    val info = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null))
+    for (i in listOf(miui, info)) {
+      try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (e: Exception) { Log.w(TAG, "cannot open $i", e) }
+    }
+  }
+
   private fun fetch(url: String): ByteArray {
     val c = URL(url).openConnection() as HttpURLConnection
     c.connectTimeout = 10_000

@@ -32,3 +32,11 @@ class ReleaseTest {
     assertTrue(updateDue(lastCheckMs = 0, nowMs = 6 * h))
   }
 }
+
+class AutostartReminderTest {
+  @Test fun shown_after_any_install_until_tapped() {
+    assertTrue(autostartReminder(seenVersion = 0, installed = 20))    // first run, or the version before this feature
+    assertTrue(autostartReminder(seenVersion = 19, installed = 20))   // just updated: HyperOS reset autostart
+    assertFalse(autostartReminder(seenVersion = 20, installed = 20))  // tapped for this version
+  }
+}

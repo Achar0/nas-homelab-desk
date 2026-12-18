@@ -57,6 +57,8 @@ data class DeskState(
   val driftY: Dp,
   val update: Int? = null,     // a downloaded version waiting for a tap
   val onUpdate: () -> Unit = {},
+  val autostart: Boolean = false,   // remind to turn HyperOS autostart back on
+  val onAutostart: () -> Unit = {},
 )
 
 @Composable
@@ -82,10 +84,12 @@ fun DeskScreen(s: DeskState, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(8.dp))
         WeatherBlock(s.desk)
         Spacer(Modifier.weight(1f))
-        s.update?.let {
+        val action = s.update?.let { "Aggiorna a v$it ›" to s.onUpdate }
+          ?: if (s.autostart) "Riattiva l'avvio automatico ›" to s.onAutostart else null
+        action?.let { (label, onTap) ->
           Text(
-            "Aggiorna a v$it ›", color = AMBER, fontSize = 20.sp,
-            modifier = Modifier.clickable(onClick = s.onUpdate).padding(vertical = 8.dp),
+            label, color = AMBER, fontSize = 20.sp, textAlign = TextAlign.End,
+            modifier = Modifier.clickable(onClick = onTap).padding(vertical = 8.dp),
           )
         }
         Text(

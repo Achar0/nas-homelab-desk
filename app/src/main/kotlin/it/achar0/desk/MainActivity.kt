@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
   private var battery by mutableStateOf<Battery?>(null)
   private var drift by mutableStateOf(0f to 0f)
   private var settings by mutableStateOf(false)
+  private var autostart by mutableStateOf(false)   // "Riattiva l'avvio automatico" after a new version
   private var update by mutableStateOf<Int?>(null)   // downloaded version, shown as "Aggiorna a vN" 
 
   private lateinit var updater: Updater
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
     prefs = Prefs(this)
     calendar = CalendarSource(this)
     updater = Updater(this)
+    autostart = autostartReminder(prefs.seenVersion, updater.installed())
     settings = !prefs.configured
     fullscreen()
     if (checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
@@ -100,6 +102,7 @@ class MainActivity : ComponentActivity() {
           DeskState(
             now, plan, desk, nasLine(desk, failures, badToken), battery, drift.first.dp, drift.second.dp,
             update, onUpdate = { update = null; updater.install() },
+            autostart, onAutostart = { prefs.seenVersion = updater.installed(); autostart = false; updater.openAutostartSettings() },
           ),
           Modifier.pointerInput(Unit) { twoFingerHold { settings = true } },
         )

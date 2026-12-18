@@ -18,3 +18,7 @@ fun newerRelease(json: String, installed: Int): Release? = try {
 } catch (e: Exception) { null }   // rate limit page, outage, a release without assets: just no update
 
 fun updateDue(lastCheckMs: Long, nowMs: Long) = nowMs - lastCheckMs >= UPDATE_EVERY_MS
+
+/** HyperOS turns autostart off on every install, which also blocks the 06:00 wake-up and the start after
+ *  boot. The app cannot read that setting, so it reminds after each new version until the line is tapped. */
+fun autostartReminder(seenVersion: Int, installed: Int) = seenVersion != installed
