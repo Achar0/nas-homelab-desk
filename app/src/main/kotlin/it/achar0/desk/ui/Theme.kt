@@ -6,11 +6,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import it.achar0.desk.R
@@ -29,28 +27,22 @@ object DeskColors {
   val Yellow = Color(0xFFFFD60A)
 }
 
-@OptIn(ExperimentalTextApi::class)
-private fun interFamily(opsz: Float): FontFamily = FontFamily(
-  listOf(
-    FontWeight.Light to 300,
-    FontWeight.Normal to 400,
-    FontWeight.Medium to 500,
-    FontWeight.SemiBold to 600,
-    FontWeight.Bold to 700,
-  ).map { (weight, w) ->
-    Font(
-      R.font.inter,
-      weight,
-      variationSettings = FontVariation.Settings(
-        FontVariation.weight(w),
-        FontVariation.Setting("opsz", opsz),
-      ),
-    )
-  },
+// Static Inter instances (text = opsz 14, display = opsz 32), cut by third_party/inter/make_static.py.
+// Not the variable font: HyperOS ignores font variation settings and would render every weight as Regular.
+val Inter: FontFamily = FontFamily(
+  Font(R.font.inter_t300, FontWeight.Light),
+  Font(R.font.inter_t400, FontWeight.Normal),
+  Font(R.font.inter_t500, FontWeight.Medium),
+  Font(R.font.inter_t600, FontWeight.SemiBold),
+  Font(R.font.inter_t700, FontWeight.Bold),
 )
-
-val Inter: FontFamily = interFamily(14f)
-private val InterDisplay: FontFamily = interFamily(32f)
+private val InterDisplay: FontFamily = FontFamily(
+  Font(R.font.inter_d300, FontWeight.Light),
+  Font(R.font.inter_d400, FontWeight.Normal),
+  Font(R.font.inter_d500, FontWeight.Medium),
+  Font(R.font.inter_d600, FontWeight.SemiBold),
+  Font(R.font.inter_d700, FontWeight.Bold),
+)
 
 object DeskType {
   val Clock = TextStyle(fontFamily = InterDisplay, fontSize = 88.sp, fontWeight = FontWeight.Light, fontFeatureSettings = "tnum")
