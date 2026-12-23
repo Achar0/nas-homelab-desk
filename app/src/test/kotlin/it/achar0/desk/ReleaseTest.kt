@@ -25,11 +25,11 @@ class ReleaseTest {
     assertNull(newerRelease("<html>rate limited</html>", installed = 1))
   }
 
-  @Test fun update_due_after_six_hours() {
-    val h = 3600_000L
-    assertFalse(updateDue(lastCheckMs = 10 * h, nowMs = 16 * h - 1))
-    assertTrue(updateDue(lastCheckMs = 10 * h, nowMs = 16 * h))
-    assertTrue(updateDue(lastCheckMs = 0, nowMs = 6 * h))
+  @Test fun update_due_after_thirty_minutes() {
+    val m = 60_000L
+    assertFalse(updateDue(lastCheckMs = 600 * m, nowMs = 630 * m - 1))
+    assertTrue(updateDue(lastCheckMs = 600 * m, nowMs = 630 * m))
+    assertTrue(updateDue(lastCheckMs = 0, nowMs = 30 * m))
   }
 }
 

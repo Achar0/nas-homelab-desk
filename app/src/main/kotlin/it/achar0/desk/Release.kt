@@ -5,7 +5,7 @@ import org.json.JSONObject
 /** A published version: tag `v<versionCode>` with the signed APK attached. */
 data class Release(val version: Int, val apkUrl: String)
 
-const val UPDATE_EVERY_MS = 6 * 3600_000L
+const val UPDATE_EVERY_MS = 30 * 60_000L   // a push shows up within ~30 min; 2 GitHub API calls/h, limit is 60
 
 /** GitHub's "latest release" JSON → the release to install, or null when there is nothing newer to install. */
 fun newerRelease(json: String, installed: Int): Release? = try {

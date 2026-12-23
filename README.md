@@ -34,7 +34,7 @@ Screens 3–6 read `GET /api/desk/details` only while one of them is shown: on a
 Push to `main`, then one tap on the phone. No laptop or cable needed:
 
 1. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the APK signed with our key, checks the key's fingerprint and publishes the APK as Release `v<N>`. N is the commit count, which is also the app's `versionCode`. If a test fails, no Release is published.
-2. The app checks the latest Release at start and every 6 h between 06:00 and 23:00, or right away with **Cerca aggiornamenti** in Settings. Settings also show the installed version and the outcome of the last check, for example "22:19 · non riuscito: HTTP 403"; the details are in `adb logcat -s DeskUpdater`.
+2. The app checks the latest Release at start and every 30 min between 06:00 and 23:00, or right away with **Cerca aggiornamenti** in Settings. Settings also show the installed version and the outcome of the last check, for example "22:19 · non riuscito: HTTP 403"; the details are in `adb logcat -s DeskUpdater`.
 3. When a newer version is downloaded, the display shows **"Aggiorna a vN ›"** above the NAS line. Tap it, then tap **Installa** in the system installer. About 45 s later the display comes back by itself, whether the update was installed or cancelled.
 
 4. After every new version the display shows **"Riattiva l'avvio automatico ›"**. Tap it to open HyperOS's autostart list (or the app's info page) and turn Desk back on. HyperOS turns autostart off on every install, over USB too. Without it, the display can't bring itself back: the 06:00 wake-up and the start after a reboot stop working. The app can't read that setting, so the line disappears once tapped.
