@@ -15,5 +15,11 @@ class Prefs(ctx: Context) {
   var seenVersion: Int
     get() = sp.getInt("seen_version", 0)
     set(v) = sp.edit().putInt("seen_version", v).apply()
+  var face: Int
+    get() = sp.getInt("face", 0)
+    set(v) = sp.edit().putInt("face", v).apply()
+  var nightAuto: Boolean
+    get() = sp.getBoolean("night_auto", true)
+    set(v) = sp.edit().putBoolean("night_auto", v).apply()
   val configured: Boolean get() = url.isNotEmpty() && token.isNotEmpty()
 }

@@ -6,13 +6,21 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -39,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -98,6 +107,12 @@ class MainActivity : ComponentActivity() {
   private var battery by mutableStateOf<Battery?>(null)
   private var drift by mutableStateOf(0f to 0f)
   private var settings by mutableStateOf(false)
+  private var night by mutableStateOf(false)
+  private var nightMode = NightMode()
+  private var sensorManager: SensorManager? = null
+  private var lightSensor: Sensor? = null
+  private var resumed = false
+  private var lastLux: Float? = null   // light sensors report only on change: a steady dark room sends one value
   private var autostart by mutableStateOf(false)   // "Riattiva l'avvio automatico" after a new version
   private var update by mutableStateOf<Int?>(null)   // downloaded version, shown as "Aggiorna a vN"
 
@@ -106,6 +121,17 @@ class MainActivity : ComponentActivity() {
 
   private var reported: Battery? = null
   private var reportedAt = 0L
+
+  private val lightListener = object : SensorEventListener {
+    override fun onSensorChanged(event: SensorEvent) {
+      if (event.values.isNotEmpty()) {
+        lastLux = event.values[0]
+        night = nightMode.update(event.values[0], System.currentTimeMillis())
+      }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+  }
 
   private val batteryReceiver = object : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) { intent.toBattery()?.let(::onBattery) }
@@ -116,6 +142,8 @@ class MainActivity : ComponentActivity() {
     prefs = Prefs(this)
     calendar = CalendarSource(this)
     updater = Updater(this)
+    sensorManager = getSystemService(SensorManager::class.java)
+    lightSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT)
     autostart = autostartReminder(prefs.seenVersion, updater.installed())
     settings = !prefs.configured
     fullscreen()
@@ -127,14 +155,62 @@ class MainActivity : ComponentActivity() {
 
     lifecycleScope.launch { minuteLoop() }
     lifecycleScope.launch { pollLoop() }
+    lifecycleScope.launch { nightLoop() }
 
     setContent {
       // Back closes Settings; on the display it does nothing, so a stray swipe can't leave it
       BackHandler { if (settings) settings = false }
-      if (settings) {
-        SettingsScreen(prefs, updater, onReady = { update = it }) { settings = false; lifecycleScope.launch { poll() } }
-      } else {
-        Pages()
+      LaunchedEffect(night) {
+        val lp = window.attributes
+        lp.screenBrightness = if (night) 0.02f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = lp
+      }
+      val reduce = reducedMotion()
+      val nightProgress by animateFloatAsState(
+        targetValue = if (night) 1f else 0f,
+        animationSpec = if (reduce) snap() else tween(durationMillis = 1200, easing = LinearOutSlowInEasing),
+        label = "nightMode",
+      )
+      Box(
+        Modifier.fillMaxSize().background(Color.Black).graphicsLayer {
+          val p = nightProgress.coerceIn(0f, 1f)
+          renderEffect = if (p == 0f) {
+            null
+          } else {
+            val q = 1f - p
+            val m = ColorMatrix(
+              floatArrayOf(
+                1f - 0.70f * p, 0.59f * p, 0.11f * p, 0f, 0f,
+                0f, q, 0f, 0f, 0f,
+                0f, 0f, q, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+              ),
+            )
+            android.graphics.RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(m)).asComposeRenderEffect()
+          }
+        },
+      ) {
+        if (settings) {
+          SettingsScreen(
+            prefs = prefs,
+            updater = updater,
+            onReady = { update = it },
+            onNightAutoChange = { enabled ->
+              prefs.nightAuto = enabled
+              if (!enabled) {
+                sensorManager?.unregisterListener(lightListener)
+                nightMode = NightMode()
+                night = false
+              } else if (resumed) {
+                registerLightSensor()
+              }
+            },
+            onFaceChange = { prefs.face = it },
+            drift = drift.first.dp to drift.second.dp,
+          ) { settings = false; lifecycleScope.launch { poll() } }
+        } else {
+          Pages()
+        }
       }
     }
   }
@@ -262,14 +338,46 @@ class MainActivity : ComponentActivity() {
     if (page != 0 && idleReturn(lastTouch, t)) home += 1
   }
 
+  /** Re-reads the last light value every 2 s, so a room that stays dark still reaches the 20 s threshold. */
+  private suspend fun nightLoop() {
+    while (true) {
+      delay(2_000L)
+      val lux = lastLux
+      if (resumed && prefs.nightAuto && lux != null) night = nightMode.update(lux, System.currentTimeMillis())
+    }
+  }
+
+  private fun registerLightSensor() {
+    val sm = sensorManager ?: return
+    val sensor = lightSensor ?: return
+    sm.unregisterListener(lightListener)
+    if (prefs.nightAuto) {
+      if (!night) { nightMode = NightMode(); lastLux = null }
+      sm.registerListener(lightListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+  }
+
   override fun onResume() {
     super.onResume()
+    resumed = true
+    if (!prefs.nightAuto) {
+      nightMode = NightMode()
+      night = false
+    } else {
+      registerLightSensor()
+    }
     // The 06:00 alarm resumes this same instance (singleTask), so re-arm tomorrow's here. Not in the
     // minute tick: at 06:00:00 it could replace today's alarm before it fires.
     Wake.nextMorning(this)
     fullscreen()
     maybeGoHome(System.currentTimeMillis())
     tick()
+  }
+
+  override fun onPause() {
+    resumed = false
+    sensorManager?.unregisterListener(lightListener)
+    super.onPause()
   }
 
   override fun onDestroy() {
