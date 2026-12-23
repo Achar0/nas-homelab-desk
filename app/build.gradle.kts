@@ -17,6 +17,7 @@ android {
     // OTA: the version is the commit count, so the laptop and CI give the same number for the same commit
     versionCode = commitCount
     versionName = "v$commitCount"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
   // OTA: every APK must carry the same key, or the phone refuses the update. The laptop's debug keystore;
@@ -35,7 +36,13 @@ android {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
+    // Screenshot tests only. The OTA ships the debug APK, so the Compose test activity must not go in there.
+    create("screens") {
+      initWith(getByName("debug"))
+      matchingFallbacks += listOf("debug")
+    }
   }
+  testBuildType = "screens"
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
@@ -68,4 +75,9 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   testImplementation(libs.junit)
   testImplementation("org.json:json:20250517")   // the real org.json for JVM tests (android.jar only has stubs)
+  androidTestImplementation(composeBom)
+  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+  androidTestImplementation(libs.androidx.test.ext.junit)
+  androidTestImplementation(libs.androidx.test.runner)
+  add("screensImplementation", libs.androidx.compose.ui.test.manifest)
 }
