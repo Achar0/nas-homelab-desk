@@ -4,7 +4,10 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
+import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
+
+data class EventDetails(val calendar: String, val location: String, val description: String)
 
 /** Calendar instances from the phone's own calendars (the synced Google account). Null without permission. */
 class CalendarSource(private val ctx: Context) {
@@ -14,17 +17,40 @@ class CalendarSource(private val ctx: Context) {
       ContentUris.appendId(it, from)
       ContentUris.appendId(it, to)
     }.build()
-    val cols = arrayOf(Instances.TITLE, Instances.BEGIN, Instances.END, Instances.DISPLAY_COLOR, Instances.ALL_DAY)
+    val cols = arrayOf(
+      Instances.TITLE,
+      Instances.BEGIN,
+      Instances.END,
+      Instances.DISPLAY_COLOR,
+      Instances.ALL_DAY,
+      Instances.EVENT_ID,
+    )
     val out = mutableListOf<Block>()
     ctx.contentResolver.query(uri, cols, "${Instances.VISIBLE} = 1", null, "${Instances.BEGIN} ASC")?.use { c ->
       while (c.moveToNext()) {
         val allDay = c.getInt(4) == 1
         // all-day instances are stored in UTC midnights: move them to local midnights
         val (start, end) = if (allDay) utcDayToLocal(c.getLong(1)) to utcDayToLocal(c.getLong(2)) else c.getLong(1) to c.getLong(2)
-        out += Block(c.getString(0) ?: "", start, end, c.getInt(3), allDay)
+        out += Block(c.getString(0) ?: "", start, end, c.getInt(3), allDay, c.getLong(5))
       }
     }
     return out
+  }
+
+  fun details(id: Long): EventDetails? {
+    if (id <= 0L) return null
+    if (ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return null
+    val cols = arrayOf(Events.CALENDAR_DISPLAY_NAME, Events.EVENT_LOCATION, Events.DESCRIPTION)
+    ctx.contentResolver.query(Events.CONTENT_URI, cols, "${Events._ID} = ?", arrayOf(id.toString()), null)?.use { c ->
+      if (c.moveToFirst()) {
+        return EventDetails(
+          calendar = c.getString(0).orEmpty(),
+          location = c.getString(1).orEmpty(),
+          description = c.getString(2).orEmpty(),
+        )
+      }
+    }
+    return null
   }
 
   private fun utcDayToLocal(ms: Long): Long {

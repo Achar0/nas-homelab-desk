@@ -78,6 +78,11 @@ private const val PAGES = 6
 private const val HOLD_MS = 2_000L   // Settings: two fingers held this long (one finger opened them by accident)
 private const val DOTS_HIDE_MS = 3_000L
 
+private sealed interface Card {
+  data object Attention : Card
+  data class Event(val block: Block) : Card
+}
+
 /** Calls `onHold` when two fingers stay down for HOLD_MS; lifting either one first cancels. */
 private suspend fun PointerInputScope.twoFingerHold(onHold: () -> Unit) = awaitEachGesture {
   awaitFirstDown(requireUnconsumed = false)
@@ -230,18 +235,18 @@ class MainActivity : ComponentActivity() {
     val reduce = reducedMotion()
     val d = drift.first.dp to drift.second.dp
     var dotsVisible by remember { mutableStateOf(false) }
-    var attention by remember { mutableStateOf(false) }
+    var card by remember { mutableStateOf<Card?>(null) }
     val lastPointerEvent = remember { longArrayOf(0L) }
 
     LaunchedEffect(home) {
       if (home > 0) {
-        attention = false
+        card = null
         pager.scrollToPage(0)
       }
     }
 
     LaunchedEffect(desk) {
-      if (attention && !opensAttention(desk)) attention = false
+      if (card is Card.Attention && !opensAttention(desk)) card = null
     }
 
     var prevSettled by remember { mutableIntStateOf(pager.settledPage) }
@@ -276,13 +281,18 @@ class MainActivity : ComponentActivity() {
       }
     }
 
+    val activeCard = card
     OverlayHost(
-      card = if (attention && opensAttention(desk)) {
-        { AttentionCard(desk?.problems.orEmpty()) }
-      } else {
-        null
+      card = when {
+        activeCard is Card.Attention && opensAttention(desk) -> {
+          { AttentionCard(desk?.problems.orEmpty()) }
+        }
+        activeCard is Card.Event -> {
+          { EventCard(activeCard.block, calendar, now.zone) }
+        }
+        else -> null
       },
-      onDismiss = { attention = false },
+      onDismiss = { card = null },
     ) {
       Box(
         Modifier.fillMaxSize().background(Color.Black)
@@ -321,7 +331,7 @@ class MainActivity : ComponentActivity() {
                   onNas = {
                     if (opensAttention(desk)) {
                       haptics.confirm()
-                      attention = true
+                      card = Card.Attention
                     } else {
                       goToPage(3)
                     }
@@ -338,7 +348,15 @@ class MainActivity : ComponentActivity() {
                   }
                 },
               )
-              1 -> CalendarPage(agenda, now, d)
+              1 -> CalendarPage(
+                agenda = agenda,
+                now = now,
+                drift = d,
+                onEvent = { block ->
+                  haptics.confirm()
+                  card = Card.Event(block)
+                },
+              )
               2 -> WeatherPage(details, now, d)
               3 -> NasPage(details, now, d)
               4 -> NetworkPage(details, now, d)

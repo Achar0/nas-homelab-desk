@@ -79,3 +79,34 @@ fun headline(plan: Plan?, now: Long, zone: ZoneId): String? {
   }
   return "Niente in programma"
 }
+
+private val HtmlBreak = Regex("<(?:br|/p|/div|/li)\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val HtmlTag = Regex("<[^>]+>")
+private val HtmlEntity = Regex("&(?:amp|lt|gt|quot|#39|nbsp);", RegexOption.IGNORE_CASE)
+
+/** Strips HTML from an event description, drops blank lines, and caps at [maxLines] with an ellipsis. */
+fun cleanDescription(text: String, maxLines: Int = 6): String {
+  if (text.isEmpty() || maxLines <= 0) return ""
+  val lines = text
+    .replace(HtmlBreak, "\n")
+    .replace(HtmlTag, "")
+    .replace(HtmlEntity) { m ->
+      when (m.value.lowercase(Locale.ROOT)) {
+        "&amp;" -> "&"
+        "&lt;" -> "<"
+        "&gt;" -> ">"
+        "&quot;" -> "\""
+        "&#39;" -> "'"
+        "&nbsp;" -> " "
+        else -> m.value
+      }
+    }
+    .lines()
+    .map { it.trim() }
+    .filter { it.isNotEmpty() }
+  if (lines.isEmpty()) return ""
+  if (lines.size <= maxLines) return lines.joinToString("\n")
+  val kept = lines.take(maxLines).toMutableList()
+  kept[kept.lastIndex] = kept.last() + "…"
+  return kept.joinToString("\n")
+}

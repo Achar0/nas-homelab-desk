@@ -5,7 +5,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** One calendar instance. Times are epoch ms; all-day events run from local midnight to midnight (end exclusive). */
-data class Block(val title: String, val start: Long, val end: Long, val color: Int, val allDay: Boolean)
+data class Block(val title: String, val start: Long, val end: Long, val color: Int, val allDay: Boolean, val id: Long = 0)
 
 /** What the left column shows. `tomorrow` = today has nothing left, so `next` lists tomorrow's first blocks. */
 data class Plan(val allDay: List<Block>, val current: Block?, val next: List<Block>, val tomorrow: Boolean)

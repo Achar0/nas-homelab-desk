@@ -1,10 +1,14 @@
 package it.achar0.desk
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,17 +17,33 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -31,11 +51,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.achar0.desk.ui.DeskColors
 import it.achar0.desk.ui.DeskType
+import it.achar0.desk.ui.Motion
+import it.achar0.desk.ui.pressable
+import it.achar0.desk.ui.reducedMotion
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.TextStyle as DateTextStyle
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val LAN_ROWS = 10   // names per column on the devices screen before a new column starts
 
@@ -85,51 +111,335 @@ private fun Dash() = Text("—", style = DeskType.Title.copy(fontWeight = FontWe
 
 // ---- 2 Calendar ----
 
+private fun eventColor(color: Int): Color = if (color == 0) DeskColors.Secondary else Color(color)
+
 @Composable
-fun CalendarPage(agenda: Agenda?, now: ZonedDateTime, drift: Pair<Dp, Dp>) = Page("Calendario", now, drift, null) {
+fun CalendarPage(
+  agenda: Agenda?,
+  now: ZonedDateTime,
+  drift: Pair<Dp, Dp>,
+  onEvent: (Block) -> Unit = {},
+) = Page("Calendario", now, drift, null) {
   if (agenda == null) return@Page Line("Permesso calendario mancante", DeskColors.Orange, DeskType.Body)
   val ms = now.toInstant().toEpochMilli()
   val tomorrow = now.plusDays(1)
   Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-    DayColumn("Oggi", agenda.todayAllDay, agenda.today, ms, now, Modifier.weight(1f))
+    DayColumn(
+      title = "Oggi",
+      allDay = agenda.todayAllDay,
+      blocks = agenda.today,
+      ms = ms,
+      now = now,
+      isToday = true,
+      onEvent = onEvent,
+      modifier = Modifier.weight(1f),
+    )
     val name = tomorrow.dayOfWeek.getDisplayName(DateTextStyle.FULL, IT)
-    DayColumn("Domani · $name ${tomorrow.dayOfMonth}", agenda.tomorrowAllDay, agenda.tomorrow, ms, now, Modifier.weight(1f))
+    DayColumn(
+      title = "Domani · $name ${tomorrow.dayOfMonth}",
+      allDay = agenda.tomorrowAllDay,
+      blocks = agenda.tomorrow,
+      ms = ms,
+      now = now,
+      isToday = false,
+      onEvent = onEvent,
+      modifier = Modifier.weight(1f),
+    )
   }
 }
 
 @Composable
-private fun DayColumn(title: String, allDay: List<Block>, blocks: List<Block>, ms: Long, now: ZonedDateTime, modifier: Modifier) {
-  Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
-    Text(title, style = DeskType.Body.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium), color = DeskColors.Label)
-    Spacer(Modifier.height(10.dp))
+private fun DayColumn(
+  title: String,
+  allDay: List<Block>,
+  blocks: List<Block>,
+  ms: Long,
+  now: ZonedDateTime,
+  isToday: Boolean,
+  onEvent: (Block) -> Unit,
+  modifier: Modifier,
+) {
+  val scroll = rememberScrollState()
+  var nowY by remember { mutableStateOf(-1) }
+  val reduced = reducedMotion()
+  // keep the red now line ~40% down the column: re-checked every minute, so a manual scroll returns by itself
+  LaunchedEffect(nowY, now.hour * 60 + now.minute) {
+    if (nowY < 0 || scroll.isScrollInProgress) return@LaunchedEffect
+    val target = (nowY - scroll.viewportSize * 0.4f).roundToInt().coerceAtLeast(0)
+    if (reduced) scroll.scrollTo(target) else scroll.animateScrollTo(target, Motion.gentle)
+  }
+  // title and all-day pills stay pinned; only the timed events scroll
+  Column(modifier.fillMaxHeight()) {
+    Text(
+      title,
+      style = DeskType.Body.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+      color = DeskColors.Label,
+    )
+    Spacer(Modifier.height(12.dp))
     if (allDay.isNotEmpty()) {
-      Line(allDay.joinToString(" · ") { it.title }, DeskColors.Secondary, DeskType.Caption)
-      Spacer(Modifier.height(12.dp))
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        allDay.forEach { b -> AllDayPill(b, onClick = { onEvent(b) }) }
+      }
+      Spacer(Modifier.height(14.dp))
     }
-    if (blocks.isEmpty()) Line("Niente in programma", DeskColors.Secondary, DeskType.Body)
-    blocks.forEach { EventRow(it, ms, now) }
+    Column(Modifier.weight(1f).fadeTop(scroll.value > 0).verticalScroll(scroll)) {
+    if (blocks.isEmpty()) {
+      Line("Niente in programma", DeskColors.Secondary, DeskType.Body)
+    } else if (isToday) {
+      val (beforeNow, afterNow) = blocks.partition { it.start <= ms }
+      beforeNow.forEach { b -> EventRow(b, ms, now, onClick = { onEvent(b) }) }
+      Box(Modifier.onGloballyPositioned { nowY = it.positionInParent().y.roundToInt() }) { NowLine(now) }
+      afterNow.forEach { b -> EventRow(b, ms, now, onClick = { onEvent(b) }) }
+    } else {
+      blocks.forEach { b -> EventRow(b, ms, now, onClick = { onEvent(b) }) }
+    }
+    }
+  }
+}
+
+/** Soft 24 dp fade at the top edge once content has scrolled under it, instead of a hard cut. */
+private fun Modifier.fadeTop(on: Boolean): Modifier = if (!on) this else this
+  .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+  .drawWithContent {
+    drawContent()
+    drawRect(
+      Brush.verticalGradient(0f to Color.Transparent, 24.dp.toPx() / size.height to Color.Black),
+      blendMode = BlendMode.DstIn,
+    )
+  }
+
+@Composable
+private fun AllDayPill(b: Block, onClick: () -> Unit) {
+  Row(
+    Modifier
+      .pressable(onClick)
+      .clip(RoundedCornerShape(14.dp))
+      .background(DeskColors.Fill)
+      .padding(horizontal = 12.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Dot(b.color, 8.dp)
+    Text(
+      b.title,
+      style = DeskType.Caption,
+      color = DeskColors.Label,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 
 @Composable
-private fun EventRow(b: Block, ms: Long, now: ZonedDateTime) {
+private fun NowLine(now: ZonedDateTime) {
+  Row(
+    Modifier.fillMaxWidth().padding(bottom = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(
+      Modifier
+        .clip(CircleShape)
+        .background(DeskColors.Red)
+        .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+      Text(
+        now.format(HM),
+        style = DeskType.Footnote.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+        color = Color.White,
+      )
+    }
+    Spacer(Modifier.width(6.dp))
+    Box(Modifier.size(8.dp).clip(CircleShape).background(DeskColors.Red))
+    Box(Modifier.weight(1f).height(1.dp).background(DeskColors.Red))
+  }
+}
+
+@Composable
+private fun EventRow(b: Block, ms: Long, now: ZonedDateTime, onClick: () -> Unit) {
   val running = b.start <= ms && ms < b.end
   val past = b.end <= ms
-  Row(Modifier.alpha(if (past) 0.4f else 1f).padding(bottom = 12.dp), verticalAlignment = Alignment.Top) {
-    Dot(b.color, 10.dp, Modifier.padding(top = 10.dp))
-    Spacer(Modifier.width(14.dp))
-    Text(
-      if (running) "ORA" else "${hm(b.start, now.zone)}–${hm(b.end, now.zone)}",
-      style = DeskType.Callout.copy(
-        fontWeight = if (running) FontWeight.SemiBold else FontWeight.Normal,
-        fontFeatureSettings = "tnum",
-      ),
-      color = if (running) DeskColors.Label else DeskColors.Secondary,
-      modifier = Modifier.width(130.dp).padding(top = 2.dp),
+  val color = eventColor(b.color)
+  Row(
+    Modifier
+      .padding(bottom = 14.dp)
+      .fillMaxWidth()
+      .pressable(onClick)
+      .alpha(if (past) 0.4f else 1f)
+      .height(IntrinsicSize.Min),
+  ) {
+    Box(
+      Modifier
+        .width(4.dp)
+        .fillMaxHeight()
+        .clip(RoundedCornerShape(2.dp))
+        .background(color),
     )
-    Column {
-      Line(b.title, DeskColors.Label, if (running) DeskType.Body.copy(fontWeight = FontWeight.Medium) else DeskType.Body)
-      if (running) Text("fino alle ${hm(b.end, now.zone)}", style = DeskType.Caption.copy(fontFeatureSettings = "tnum"), color = DeskColors.Secondary)
+    Spacer(Modifier.width(14.dp))
+    Column(Modifier.weight(1f)) {
+      Text(
+        b.title,
+        style = if (running) DeskType.Body.copy(fontWeight = FontWeight.Medium) else DeskType.Body,
+        color = DeskColors.Label,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Spacer(Modifier.height(3.dp))
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        if (running) {
+          Box(
+            Modifier
+              .clip(CircleShape)
+              .background(color)
+              .padding(horizontal = 8.dp, vertical = 2.dp),
+          ) {
+            Text(
+              "ORA",
+              style = DeskType.Footnote.copy(fontWeight = FontWeight.SemiBold),
+              color = Color.Black,
+            )
+          }
+        }
+        Text(
+          "${hm(b.start, now.zone)}–${hm(b.end, now.zone)}",
+          style = DeskType.Caption.copy(fontFeatureSettings = "tnum"),
+          color = DeskColors.Secondary,
+        )
+      }
+      if (running) {
+        val reduce = reducedMotion()
+        val target = ((ms - b.start).toFloat() / (b.end - b.start).coerceAtLeast(1)).coerceIn(0f, 1f)
+        val progress by animateFloatAsState(
+          targetValue = target,
+          animationSpec = if (reduce) snap() else Motion.gentle,
+          label = "calendarProgress",
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(
+          Modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .clip(RoundedCornerShape(1.5.dp))
+            .background(DeskColors.Fill),
+        ) {
+          Box(
+            Modifier
+              .fillMaxWidth(progress.coerceIn(0f, 1f))
+              .height(3.dp)
+              .clip(RoundedCornerShape(1.5.dp))
+              .background(color),
+          )
+        }
+      }
+    }
+  }
+}
+
+/** Modal card showing an event's calendar, title, date/time/duration, location, and cleaned description. */
+@Composable
+fun EventCard(
+  block: Block,
+  calendar: CalendarSource,
+  zone: ZoneId,
+  modifier: Modifier = Modifier,
+) {
+  var details by remember(block.id) { mutableStateOf<EventDetails?>(null) }
+  LaunchedEffect(block.id) {
+    details = withContext(Dispatchers.IO) { calendar.details(block.id) }
+  }
+
+  val startZdt = remember(block.start, zone) { Instant.ofEpochMilli(block.start).atZone(zone) }
+  val dateText = remember(startZdt) {
+    val day = startZdt.dayOfWeek.getDisplayName(DateTextStyle.FULL, IT).replaceFirstChar { it.uppercase() }
+    "$day ${startZdt.dayOfMonth} ${startZdt.month.getDisplayName(DateTextStyle.FULL, IT)}"
+  }
+  val timeText = remember(block.start, block.end, block.allDay, zone) {
+    if (block.allDay) {
+      "Tutto il giorno"
+    } else {
+      "${hm(block.start, zone)}–${hm(block.end, zone)} · ${duration(block.end - block.start)}"
+    }
+  }
+  val calendarName = details?.calendar?.trim().orEmpty()
+  val location = details?.location?.trim().orEmpty()
+  val description = remember(details?.description) {
+    details?.description?.let { cleanDescription(it) }.orEmpty()
+  }
+
+  Column(
+    modifier
+      .width(560.dp)
+      .clip(RoundedCornerShape(22.dp))
+      .background(DeskColors.Fill)
+      .verticalScroll(rememberScrollState())
+      .padding(28.dp),
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Dot(block.color, 10.dp)
+      Text(
+        calendarName,
+        style = DeskType.Caption,
+        color = DeskColors.Secondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    Spacer(Modifier.height(10.dp))
+    Text(
+      block.title,
+      style = DeskType.Title,
+      color = DeskColors.Label,
+      maxLines = 4,
+      overflow = TextOverflow.Ellipsis,
+    )
+    Spacer(Modifier.height(14.dp))
+    Text(
+      dateText,
+      style = DeskType.Callout.copy(fontFeatureSettings = "tnum"),
+      color = DeskColors.Secondary,
+    )
+    Spacer(Modifier.height(2.dp))
+    Text(
+      timeText,
+      style = DeskType.Callout.copy(fontFeatureSettings = "tnum"),
+      color = DeskColors.Secondary,
+    )
+    if (location.isNotEmpty()) {
+      Spacer(Modifier.height(14.dp))
+      Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Icon(
+          painter = painterResource(R.drawable.sym_location_on),
+          contentDescription = null,
+          tint = DeskColors.Secondary,
+          modifier = Modifier.padding(top = 2.dp).size(22.dp),
+        )
+        Text(
+          location,
+          style = DeskType.Callout,
+          color = DeskColors.Label,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+    if (description.isNotEmpty()) {
+      Spacer(Modifier.height(16.dp))
+      Text(
+        description,
+        style = DeskType.Callout,
+        color = DeskColors.Label.copy(alpha = 0.80f),
+      )
     }
   }
 }
