@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import it.achar0.desk.ui.Motion
+import it.achar0.desk.ui.OverlayHost
 import it.achar0.desk.ui.reducedMotion
 import it.achar0.desk.ui.rememberHaptics
 import java.time.ZoneId
@@ -106,6 +108,7 @@ class MainActivity : ComponentActivity() {
   private var badToken by mutableStateOf(false)
   private var battery by mutableStateOf<Battery?>(null)
   private var drift by mutableStateOf(0f to 0f)
+  private var face by mutableIntStateOf(0)
   private var settings by mutableStateOf(false)
   private var night by mutableStateOf(false)
   private var nightMode = NightMode()
@@ -140,6 +143,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     prefs = Prefs(this)
+    face = prefs.face.coerceIn(0, 2)
     calendar = CalendarSource(this)
     updater = Updater(this)
     sensorManager = getSystemService(SensorManager::class.java)
@@ -205,7 +209,10 @@ class MainActivity : ComponentActivity() {
                 registerLightSensor()
               }
             },
-            onFaceChange = { prefs.face = it },
+            onFaceChange = {
+              face = it
+              prefs.face = it
+            },
             drift = drift.first.dp to drift.second.dp,
           ) { settings = false; lifecycleScope.launch { poll() } }
         } else {
@@ -218,13 +225,24 @@ class MainActivity : ComponentActivity() {
   @Composable
   private fun Pages() {
     val pager = rememberPagerState { PAGES }
+    val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     val reduce = reducedMotion()
     val d = drift.first.dp to drift.second.dp
     var dotsVisible by remember { mutableStateOf(false) }
+    var attention by remember { mutableStateOf(false) }
     val lastPointerEvent = remember { longArrayOf(0L) }
 
-    LaunchedEffect(home) { if (home > 0) pager.scrollToPage(0) }
+    LaunchedEffect(home) {
+      if (home > 0) {
+        attention = false
+        pager.scrollToPage(0)
+      }
+    }
+
+    LaunchedEffect(desk) {
+      if (attention && !opensAttention(desk)) attention = false
+    }
 
     var prevSettled by remember { mutableIntStateOf(pager.settledPage) }
     LaunchedEffect(pager.settledPage) {
@@ -250,79 +268,116 @@ class MainActivity : ComponentActivity() {
         delay(DETAILS_MS)
       }
     }
-    Box(
-      Modifier.fillMaxSize().background(Color.Black)
-        .pointerInput(Unit) {   // every touch postpones the return to the main screen and shows dots; nothing is consumed
-          awaitPointerEventScope {
-            while (true) {
-              awaitPointerEvent(PointerEventPass.Initial)
-              val t = System.currentTimeMillis()
-              lastTouch = t
-              lastPointerEvent[0] = t
-              if (!dotsVisible) dotsVisible = true
+
+    fun goToPage(target: Int) {
+      scope.launch {
+        if (reduce) pager.scrollToPage(target)
+        else pager.animateScrollToPage(target, animationSpec = Motion.gentle)
+      }
+    }
+
+    OverlayHost(
+      card = if (attention && opensAttention(desk)) {
+        { AttentionCard(desk?.problems.orEmpty()) }
+      } else {
+        null
+      },
+      onDismiss = { attention = false },
+    ) {
+      Box(
+        Modifier.fillMaxSize().background(Color.Black)
+          .pointerInput(Unit) {   // every touch postpones the return to the main screen and shows dots; nothing is consumed
+            awaitPointerEventScope {
+              while (true) {
+                awaitPointerEvent(PointerEventPass.Initial)
+                val t = System.currentTimeMillis()
+                lastTouch = t
+                lastPointerEvent[0] = t
+                if (!dotsVisible) dotsVisible = true
+              }
+            }
+          }
+          .pointerInput(Unit) { twoFingerHold { settings = true } },
+      ) {
+        // HyperOS reads edge swipes as "back": claim the edges for the pager (Android allows 200 dp per edge)
+        HorizontalPager(pager, Modifier.fillMaxSize().systemGestureExclusion()) { i ->
+          Box(
+            Modifier.fillMaxSize().graphicsLayer {
+              val dist = abs((pager.currentPage + pager.currentPageOffsetFraction) - i).coerceIn(0f, 1f)
+              val s = 1f - 0.08f * dist
+              scaleX = s
+              scaleY = s
+              alpha = 1f - 0.5f * dist
+            },
+          ) {
+            when (i) {
+              0 -> DeskFaces(
+                s = DeskState(
+                  now, plan, desk, nasLine(desk, failures, badToken), battery, d.first, d.second,
+                  update, onUpdate = { update = null; updater.install() },
+                  autostart, onAutostart = { prefs.seenVersion = updater.installed(); autostart = false; updater.openAutostartSettings() },
+                  onPlan = { goToPage(1) },
+                  onWeather = { goToPage(2) },
+                  onNas = {
+                    if (opensAttention(desk)) {
+                      haptics.confirm()
+                      attention = true
+                    } else {
+                      goToPage(3)
+                    }
+                  },
+                ),
+                face = face,
+                dotsVisible = dotsVisible,
+                pageShown = pager.settledPage == 0,
+                onFaceSettled = { newFace ->
+                  if (newFace != face) {
+                    face = newFace
+                    prefs.face = newFace
+                    if (System.currentTimeMillis() - lastTouch < 2_000L) haptics.tick()
+                  }
+                },
+              )
+              1 -> CalendarPage(agenda, now, d)
+              2 -> WeatherPage(details, now, d)
+              3 -> NasPage(details, now, d)
+              4 -> NetworkPage(details, now, d)
+              else -> DevicesPage(details, now, d)
             }
           }
         }
-        .pointerInput(Unit) { twoFingerHold { settings = true } },
-    ) {
-      // HyperOS reads edge swipes as "back": claim the edges for the pager (Android allows 200 dp per edge)
-      HorizontalPager(pager, Modifier.fillMaxSize().systemGestureExclusion()) { i ->
-        Box(
-          Modifier.fillMaxSize().graphicsLayer {
-            val dist = abs((pager.currentPage + pager.currentPageOffsetFraction) - i).coerceIn(0f, 1f)
-            val s = 1f - 0.08f * dist
-            scaleX = s
-            scaleY = s
-            alpha = 1f - 0.5f * dist
-          },
-        ) {
-          when (i) {
-            0 -> DeskScreen(
-              DeskState(
-                now, plan, desk, nasLine(desk, failures, badToken), battery, d.first, d.second,
-                update, onUpdate = { update = null; updater.install() },
-                autostart, onAutostart = { prefs.seenVersion = updater.installed(); autostart = false; updater.openAutostartSettings() },
-              ),
-            )
-            1 -> CalendarPage(agenda, now, d)
-            2 -> WeatherPage(details, now, d)
-            3 -> NasPage(details, now, d)
-            4 -> NetworkPage(details, now, d)
-            else -> DevicesPage(details, now, d)
-          }
-        }
-      }
 
-      val dotsAlpha by animateFloatAsState(
-        targetValue = if (dotsVisible) 1f else 0f,
-        animationSpec = if (reduce) snap() else Motion.gentle,
-        label = "dotsFade",
-      )
-      Row(
-        Modifier.align(Alignment.BottomCenter)
-          .offset(d.first, d.second)
-          .padding(bottom = 10.dp)
-          .graphicsLayer { alpha = dotsAlpha.coerceIn(0f, 1f) },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        repeat(PAGES) { i ->
-          val active = i == pager.currentPage
-          val widthDp by animateFloatAsState(
-            targetValue = if (active) 18f else 6f,
-            animationSpec = if (reduce) snap() else Motion.snappy,
-            label = "dotWidth",
-          )
-          val dotAlpha by animateFloatAsState(
-            targetValue = if (active) 0.80f else 0.25f,
-            animationSpec = if (reduce) snap() else Motion.snappy,
-            label = "dotAlpha",
-          )
-          Box(
-            Modifier.width(widthDp.coerceAtLeast(1f).dp)
-              .height(6.dp)
-              .clip(CircleShape)
-              .background(Color.White.copy(alpha = dotAlpha.coerceIn(0f, 1f))),
-          )
+        val dotsAlpha by animateFloatAsState(
+          targetValue = if (dotsVisible) 1f else 0f,
+          animationSpec = if (reduce) snap() else Motion.gentle,
+          label = "dotsFade",
+        )
+        Row(
+          Modifier.align(Alignment.BottomCenter)
+            .offset(d.first, d.second)
+            .padding(bottom = 10.dp)
+            .graphicsLayer { alpha = dotsAlpha.coerceIn(0f, 1f) },
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          repeat(PAGES) { i ->
+            val active = i == pager.currentPage
+            val widthDp by animateFloatAsState(
+              targetValue = if (active) 18f else 6f,
+              animationSpec = if (reduce) snap() else Motion.snappy,
+              label = "dotWidth",
+            )
+            val dotAlpha by animateFloatAsState(
+              targetValue = if (active) 0.80f else 0.25f,
+              animationSpec = if (reduce) snap() else Motion.snappy,
+              label = "dotAlpha",
+            )
+            Box(
+              Modifier.width(widthDp.coerceAtLeast(1f).dp)
+                .height(6.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = dotAlpha.coerceIn(0f, 1f))),
+            )
+          }
         }
       }
     }

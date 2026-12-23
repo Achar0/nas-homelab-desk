@@ -1,5 +1,6 @@
 package it.achar0.desk
 
+import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.round
 
@@ -51,3 +52,30 @@ fun emptyText(last: DetailsFetch?): String = when (last) {
 
 /** Back to the main screen after 5 minutes without a touch. */
 fun idleReturn(lastTouch: Long, now: Long): Boolean = now - lastTouch >= IDLE_MS
+
+fun opensAttention(desk: Desk?): Boolean = desk != null && !desk.ok && desk.problems.isNotEmpty()
+
+/** "45 min", "1 h", "1 h 30 min", "2 g". Minutes/days rounded down. */
+fun duration(ms: Long): String {
+  val m = (ms / 60_000L).coerceAtLeast(0)
+  return when {
+    m >= 24 * 60 -> "${m / (24 * 60)} g"
+    m >= 60 -> {
+      val h = m / 60
+      val rem = m % 60
+      if (rem == 0L) "$h h" else "$h h $rem min"
+    }
+    else -> "$m min"
+  }
+}
+
+/** One-line summary of the plan for the Grande and Analogico faces; null when calendar permission is missing. */
+fun headline(plan: Plan?, now: Long, zone: ZoneId): String? {
+  if (plan == null) return null
+  plan.current?.let { return "${it.title} · fino alle ${hm(it.end, zone)}" }
+  plan.next.firstOrNull()?.let {
+    val prefix = if (plan.tomorrow) "Domani " else ""
+    return "$prefix${hm(it.start, zone)} · ${it.title}"
+  }
+  return "Niente in programma"
+}
