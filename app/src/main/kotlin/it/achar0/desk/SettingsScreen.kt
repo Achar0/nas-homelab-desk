@@ -25,6 +25,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.achar0.desk.ui.DeskColors
+import it.achar0.desk.ui.Inter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,13 +44,13 @@ fun SettingsScreen(prefs: Prefs, updater: Updater, onReady: (Int) -> Unit, onDon
     Modifier.fillMaxSize().background(Color.Black).padding(40.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    Text("Impostazioni", color = Color.White, fontSize = 26.sp)
+    Text("Impostazioni", color = DeskColors.Label, fontFamily = Inter, fontSize = 26.sp)
     OutlinedTextField(
-      url, { url = it }, label = { Text("Indirizzo di Home (https://…:3443)") }, singleLine = true,
+      url, { url = it }, label = { Text("Indirizzo di Home (https://…:3443)", fontFamily = Inter) }, singleLine = true,
       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
     )
     OutlinedTextField(
-      token, { token = it }, label = { Text("Token") }, singleLine = true,
+      token, { token = it }, label = { Text("Token", fontFamily = Inter) }, singleLine = true,
       visualTransformation = PasswordVisualTransformation(),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -62,13 +64,13 @@ fun SettingsScreen(prefs: Prefs, updater: Updater, onReady: (Int) -> Unit, onDon
             Fetch.Unreachable -> "Non raggiungibile"
           }
         }
-      }) { Text("Prova") }
-      Button({ prefs.url = url; prefs.token = token; onDone() }) { Text("Salva") }
-      TextButton(onDone) { Text("Chiudi") }
-      Text(result, color = Color.White, fontSize = 18.sp, modifier = Modifier.padding(start = 8.dp).width(260.dp))
+      }) { Text("Prova", fontFamily = Inter) }
+      Button({ prefs.url = url; prefs.token = token; onDone() }) { Text("Salva", fontFamily = Inter) }
+      TextButton(onDone) { Text("Chiudi", fontFamily = Inter) }
+      Text(result, color = DeskColors.Label, fontFamily = Inter, fontSize = 18.sp, modifier = Modifier.padding(start = 8.dp).width(260.dp))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text("Versione v${updater.installed()}", color = Color.White, fontSize = 18.sp)
+      Text("Versione v${updater.installed()}", color = DeskColors.Label, fontFamily = Inter, fontSize = 18.sp)
       TextButton({
         update = "Controllo…"
         scope.launch {
@@ -78,9 +80,9 @@ fun SettingsScreen(prefs: Prefs, updater: Updater, onReady: (Int) -> Unit, onDon
             UpdateResult.Failed -> "Controllo non riuscito"
           }
         }
-      }) { Text("Cerca aggiornamenti") }
-      Text(update, color = Color.White, fontSize = 18.sp)
+      }) { Text("Cerca aggiornamenti", fontFamily = Inter) }
+      Text(update, color = DeskColors.Label, fontFamily = Inter, fontSize = 18.sp)
     }
-    if (updater.lastStatus.isNotEmpty()) Text("Ultimo controllo: ${updater.lastStatus}", color = Color.Gray, fontSize = 16.sp)
+    if (updater.lastStatus.isNotEmpty()) Text("Ultimo controllo: ${updater.lastStatus}", color = DeskColors.Secondary, fontFamily = Inter, fontSize = 16.sp)
   }
 }

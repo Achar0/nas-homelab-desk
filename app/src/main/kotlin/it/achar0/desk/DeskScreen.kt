@@ -23,26 +23,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.achar0.desk.ui.DeskColors
+import it.achar0.desk.ui.DeskType
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
+import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
 
-internal val PRIMARY = Color(0xFFEDEDED)
-internal val SECONDARY = Color(0xFF8E8E93)
-internal val FAINT = Color(0xFF3A3A3C)
-internal val AMBER = Color(0xFFFFB340)
-internal val RED = Color(0xFFFF6961)
-internal val GREEN = Color(0xFF30D158)
 internal val IT = Locale.ITALIAN
 internal val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -69,10 +65,10 @@ fun DeskScreen(s: DeskState, modifier: Modifier = Modifier) {
       horizontalArrangement = Arrangement.spacedBy(40.dp),
     ) {
       Column(Modifier.weight(1.6f).fillMaxHeight()) {
-        Text(dateLine(s.now), color = SECONDARY, fontSize = 22.sp)
+        Text(dateLine(s.now), style = DeskType.Body, color = DeskColors.Secondary)
         s.battery?.let { b -> banner(b.level, b.charging) }?.let {
           Spacer(Modifier.height(10.dp))
-          Text(it, color = AMBER, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+          Text(it, style = DeskType.Callout.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"), color = DeskColors.Orange)
         }
         Spacer(Modifier.height(22.dp))
         PlanColumn(s.plan, s.now)
@@ -80,7 +76,7 @@ fun DeskScreen(s: DeskState, modifier: Modifier = Modifier) {
       Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.End) {
         BatteryLine(s.battery)
         Spacer(Modifier.weight(1f))
-        Text(s.now.format(HM), color = PRIMARY, fontSize = 88.sp, fontWeight = FontWeight.Light, maxLines = 1)
+        Text(s.now.format(HM), style = DeskType.Clock, color = DeskColors.Label, maxLines = 1)
         Spacer(Modifier.height(8.dp))
         WeatherBlock(s.desk)
         Spacer(Modifier.weight(1f))
@@ -88,13 +84,20 @@ fun DeskScreen(s: DeskState, modifier: Modifier = Modifier) {
           ?: if (s.autostart) "Riattiva l'avvio automatico ›" to s.onAutostart else null
         action?.let { (label, onTap) ->
           Text(
-            label, color = AMBER, fontSize = 20.sp, textAlign = TextAlign.End,
+            label,
+            style = DeskType.Callout.copy(fontFeatureSettings = "tnum"),
+            color = DeskColors.Orange,
+            textAlign = TextAlign.End,
             modifier = Modifier.clickable(onClick = onTap).padding(vertical = 8.dp),
           )
         }
         Text(
-          s.nas.first, color = if (s.nas.second) AMBER else SECONDARY, fontSize = 20.sp,
-          maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
+          s.nas.first,
+          style = DeskType.Callout.copy(fontFeatureSettings = "tnum"),
+          color = if (s.nas.second) DeskColors.Orange else DeskColors.Secondary,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.End,
         )
       }
     }
@@ -102,17 +105,17 @@ fun DeskScreen(s: DeskState, modifier: Modifier = Modifier) {
 }
 
 private fun dateLine(now: ZonedDateTime): String {
-  val day = now.dayOfWeek.getDisplayName(TextStyle.FULL, IT).replaceFirstChar { it.uppercase() }
-  return "$day ${now.dayOfMonth} ${now.month.getDisplayName(TextStyle.FULL, IT)}"
+  val day = now.dayOfWeek.getDisplayName(DateTextStyle.FULL, IT).replaceFirstChar { it.uppercase() }
+  return "$day ${now.dayOfMonth} ${now.month.getDisplayName(DateTextStyle.FULL, IT)}"
 }
 
 internal fun hm(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).atZone(zone).format(HM)
 
 @Composable
 private fun PlanColumn(plan: Plan?, now: ZonedDateTime) {
-  if (plan == null) return Line("Permesso calendario mancante", AMBER, 22.sp)
+  if (plan == null) return Line("Permesso calendario mancante", DeskColors.Orange, DeskType.Body)
   plan.allDay.firstOrNull()?.let {
-    Line(plan.allDay.joinToString(" · ") { b -> b.title }, SECONDARY, 18.sp)
+    Line(plan.allDay.joinToString(" · ") { b -> b.title }, DeskColors.Secondary, DeskType.Caption)
     Spacer(Modifier.height(14.dp))
   }
   val cur = plan.current
@@ -120,48 +123,51 @@ private fun PlanColumn(plan: Plan?, now: ZonedDateTime) {
     Row(verticalAlignment = Alignment.Top) {
       Dot(cur.color, 14.dp, Modifier.padding(top = 12.dp))
       Spacer(Modifier.width(14.dp))
-      Text("ORA", color = SECONDARY, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+      Text("ORA", style = DeskType.Caption.copy(fontWeight = FontWeight.SemiBold), color = DeskColors.Secondary, modifier = Modifier.padding(top = 8.dp))
       Spacer(Modifier.width(12.dp))
-      Line(cur.title, PRIMARY, 30.sp, FontWeight.Medium)
+      Line(cur.title, DeskColors.Label, DeskType.Title)
     }
     Spacer(Modifier.height(12.dp))
     Progress(cur, now.toInstant().toEpochMilli())
     Spacer(Modifier.height(6.dp))
-    Text("fino alle ${hm(cur.end, now.zone)}", color = SECONDARY, fontSize = 18.sp, modifier = Modifier.padding(start = 28.dp))
+    Text("fino alle ${hm(cur.end, now.zone)}", style = DeskType.Caption.copy(fontFeatureSettings = "tnum"), color = DeskColors.Secondary, modifier = Modifier.padding(start = 28.dp))
     Spacer(Modifier.height(24.dp))
   }
   if (plan.tomorrow && plan.next.isNotEmpty()) {
-    Text("DOMANI", color = SECONDARY, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    Text("DOMANI", style = DeskType.Footnote.copy(fontWeight = FontWeight.SemiBold), color = DeskColors.Secondary)
     Spacer(Modifier.height(10.dp))
   }
   if (cur == null && plan.next.isEmpty()) {
-    Line("Niente in programma", SECONDARY, 26.sp)
+    Line("Niente in programma", DeskColors.Secondary, DeskType.Body.copy(fontSize = 26.sp))
   }
   plan.next.forEach { b ->
     Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(bottom = 14.dp)) {
       Dot(b.color, 10.dp, Modifier.padding(top = 10.dp))
       Spacer(Modifier.width(16.dp))
-      Text(hm(b.start, now.zone), color = SECONDARY, fontSize = 22.sp)
+      Text(hm(b.start, now.zone), style = DeskType.Body.copy(fontFeatureSettings = "tnum"), color = DeskColors.Secondary)
       Spacer(Modifier.width(14.dp))
-      Line(b.title, PRIMARY, 22.sp)
+      Line(b.title, DeskColors.Label, DeskType.Body)
     }
   }
 }
 
 @Composable
 internal fun Line(
-  text: String, color: Color, size: TextUnit, weight: FontWeight = FontWeight.Normal, align: TextAlign? = null,
-) = Text(text, color = color, fontSize = size, fontWeight = weight, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = align)
+  text: String,
+  color: Color,
+  style: TextStyle = DeskType.Body,
+  align: TextAlign? = null,
+) = Text(text, style = style, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = align)
 
 @Composable
 internal fun Dot(color: Int, size: Dp, modifier: Modifier = Modifier) =
-  Box(modifier.size(size).clip(CircleShape).background(if (color == 0) SECONDARY else Color(color)))
+  Box(modifier.size(size).clip(CircleShape).background(if (color == 0) DeskColors.Secondary else Color(color)))
 
 @Composable
 private fun Progress(b: Block, now: Long) {
   val f = ((now - b.start).toFloat() / (b.end - b.start).coerceAtLeast(1)).coerceIn(0f, 1f)
-  Box(Modifier.padding(start = 28.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(FAINT)) {
-    Box(Modifier.fillMaxWidth(f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (b.color == 0) PRIMARY else Color(b.color)))
+  Box(Modifier.padding(start = 28.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(DeskColors.Fill)) {
+    Box(Modifier.fillMaxWidth(f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(if (b.color == 0) DeskColors.Label else Color(b.color)))
   }
 }
 
@@ -169,16 +175,16 @@ private fun Progress(b: Block, now: Long) {
 private fun BatteryLine(b: Battery?) {
   if (b == null) return
   val color = when {
-    b.level <= LOW && !b.charging -> RED
-    b.charging -> GREEN
-    else -> SECONDARY
+    b.level <= LOW && !b.charging -> DeskColors.Red
+    b.charging -> DeskColors.Green
+    else -> DeskColors.Secondary
   }
-  Text((if (b.charging) "⚡ " else "") + "${b.level}%", color = color, fontSize = 20.sp)
+  Text((if (b.charging) "⚡ " else "") + "${b.level}%", style = DeskType.Callout.copy(fontFeatureSettings = "tnum"), color = color)
 }
 
 @Composable
 private fun WeatherBlock(d: Desk?) {
   if (d?.temp == null) return
-  Text("${d.icon ?: ""} ${d.temp}°", color = PRIMARY, fontSize = 34.sp)
-  d.tip?.let { Line(it, SECONDARY, 20.sp, align = TextAlign.End) }
+  Text("${d.icon ?: ""} ${d.temp}°", style = DeskType.Title.copy(fontSize = 34.sp, fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum"), color = DeskColors.Label)
+  d.tip?.let { Line(it, DeskColors.Secondary, DeskType.Callout, align = TextAlign.End) }
 }
