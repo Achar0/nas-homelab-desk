@@ -2,7 +2,7 @@
 
 Android app that turns a spare phone into a desk display for my homelab: today's plan from the phone's calendar, the weather, the NAS status and a battery reminder. Landscape, black, readable from the chair.
 
-The server side (`GET /api/desk`, `GET /api/desk/details`, `POST /api/desk/battery`, the ntfy reminders) lives in **[Achar0/nas-homelab](https://github.com/Achar0/nas-homelab)**, in the `home` stack (`stacks/home/desk.py`). Design and plans are in that repo under `docs/superpowers/`.
+The server side (`GET /api/desk`, `GET /api/desk/details`, `POST /api/desk/battery`, the ntfy reminders) lives in **[Achar0/nas-homelab](https://github.com/Achar0/nas-homelab)**, in the `home` stack (`stacks/home/desk.py`). Design and plans for the server side are in that repo under `docs/superpowers/`; the app's redesign spec and plan are in this repo, same folder.
 
 ## What it shows
 
@@ -12,14 +12,14 @@ The server side (`GET /api/desk`, `GET /api/desk/details`, `POST /api/desk/batte
 
 ## Screens
 
-Swipe sideways, like the iPhone's StandBy. Dots at the bottom show where you are.
+Swipe sideways, like the iPhone's StandBy. Dots at the bottom show where you are; they fade out 3 s after the last touch.
 
-1. **Main:** the screen above.
-2. **Calendar:** today and tomorrow side by side, every event with its time range; past ones dimmed, the running one marked "ORA".
-3. **Weather:** the next 12 hours (temperature, chance of rain), then tomorrow and the day after (min / max).
-4. **NAS:** free space with a fill bar, then RAID, disk temperatures and SMART.
-5. **Network:** last speedtest against its usual value, the NAS's traffic right now, Netwatch.
-6. **Devices:** Tailscale devices (offline ones with "2 h fa") and the devices the NAS saw on the home network, named by AdGuard or the router.
+1. **Main:** the screen above, in three faces you swipe up and down: **Classico** (as described), **Grande** (a huge clock with one line under it) and **Analogico** (a dial with a sweeping second hand next to the plan). Digits roll when they change. Tap the plan to open the calendar, the weather to open the forecast, the NAS line to open the NAS screen, or a card listing the problems when there are any.
+2. **Calendar:** today and tomorrow side by side. All-day events as pills, every event with a colour capsule, its title and time range; past ones dimmed, the running one with an "ORA" pill and a progress bar, a red line at the current time. Today's column scrolls itself so that line stays in view. Tap an event for a card with its calendar, duration, place and notes.
+3. **Weather:** an animated sky behind the page (sun glow or stars, clouds, fog, rain, storm, snow), the next 12 hours as a smooth temperature curve that draws itself in, with the chance of rain as small bars, then tomorrow and the day after with min / max bars on a shared, colour-coded scale.
+4. **NAS:** a ring for the used space (orange under 10 % free) with the free space inside, then RAID, SMART and one coloured pill per disk temperature.
+5. **Network:** the last speedtest as a big number, with a bar and a marker for the usual speed (orange under half of it), ping, the NAS's traffic right now as a live chart of the last ~10 minutes, and Netwatch.
+6. **Devices:** Tailscale devices with a status dot ("38 g fa" when offline) and the devices the NAS saw on the home network as tiles, with an icon guessed from the name. Tap a tile to flip it and see its IP.
 
 Screens 3–6 read `GET /api/desk/details` only while one of them is shown: on arrival, then every 30 s. Data older than 2 minutes says "aggiornato alle HH:mm"; a part the NAS could not read shows "—". After 5 minutes without a touch the display goes back to the main screen. The display claims its edges so HyperOS doesn't read a swipe as "back"; Android allows this only for 200 dp per edge, so start a swipe away from the corners if it goes back anyway.
 
@@ -27,7 +27,16 @@ Screens 3–6 read `GET /api/desk/details` only while one of them is shown: on a
 
 - Polls Home every 60 s. Reports the battery when the charger is plugged or unplugged, when a threshold is crossed (≤ 25 %, ≥ 80 %), and every 15 min. Home decides whether to send a reminder.
 - Screen kept on 06:00–23:00. At 23:00 the normal timeout turns it off; at 06:00 an alarm clock brings it back. Starts by itself after a reboot. Back does nothing on the display.
-- **Settings:** hold **two fingers for 2 s**. You set Home's address and the token there; "Prova" tests what is typed without saving it.
+- **Settings:** hold **two fingers for 2 s**. You set Home's address and the token there; "Prova" tests what is typed without saving it. The same screen has the night-mode switch, the face picker and the update check.
+
+## Design
+
+Apple-like, within what Android allows:
+
+- **Look:** black background, iOS dark-mode colours and grey levels, cards on `#1C1C1E` with large rounded corners. Text is [Inter](https://rsms.me/inter/) (OFL), with tabular figures for clocks and numbers. The app ships static instances cut from the variable font by `third_party/inter/make_static.py`, because HyperOS ignores font variation settings and drew every weight as Regular. Icons are Material Symbols Rounded.
+- **Motion:** springs instead of fixed-length animations, a light tick when a page settles and a firmer one when a card opens. Cards blur the page behind them and close with Back, a tap outside or a swipe down. With animations turned off in Android's developer options (animator scale 0), everything snaps.
+- **Night mode:** in a dark room (≤ 3 lux for 20 s) the screen fades to red monochrome at 2 % brightness, like the iPhone's StandBy; it comes back after 5 s at ≥ 10 lux. It can be turned off in Settings.
+- **Weather sky:** an AGSL shader at most 30 % strong and 30 fps, running only while the weather screen is shown.
 
 ## Updates (OTA)
 
@@ -51,13 +60,28 @@ Push to `main`, then one tap on the phone. No laptop or cable needed:
 
 ## Build
 
-Kotlin + Jetpack Compose, no third-party libraries. minSdk 34, targetSdk 36.
+Kotlin + Jetpack Compose, no third-party libraries (Inter and Material Symbols are bundled assets, licences in `third_party/`). minSdk 34, targetSdk 36.
 
 ```sh
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk ANDROID_HOME=~/.local/share/android-sdk ./gradlew testDebugUnitTest assembleDebug
 ```
 
 SDK used: command-line tools 17093898, platform 36, build-tools 36.1.0, JDK 21.
+
+## Testing
+
+- **Unit tests** (JVM) cover the logic: night-mode thresholds, the night-time rule, the sky picked from the weather icon, chart maths, the sparkline buffer, the device icon guess, text formatting, release checks. `./gradlew testDebugUnitTest`; CI runs them before every release.
+- **Screenshots:** `ScreensTest` renders every screen and face with made-up data (rain at night, long names, empty and error states, night mode) and saves PNGs. **Run it on the emulator only**, started with `-gpu host` (the default software renderer crashes on the weather shader):
+
+  ```sh
+  ./gradlew assembleScreens assembleScreensAndroidTest
+  adb -s emulator-5554 install -r app/build/outputs/apk/screens/app-screens.apk
+  adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/screens/app-screens-androidTest.apk
+  adb -s emulator-5554 shell am instrument -w it.achar0.desk.test/androidx.test.runner.AndroidJUnitRunner
+  adb -s emulator-5554 pull /sdcard/Android/data/it.achar0.desk/files/screens screens/
+  ```
+
+  Don't use `connectedAndroidTest`: it uninstalls the app afterwards, settings and token included. Never run it on the phone. The tests use a separate `screens` build type so the Compose test activity never ends up in the OTA APK.
 
 ## Install (HyperOS)
 
@@ -76,3 +100,16 @@ With the app stopped, pipe the NAS's `.env` values into the app's preferences (d
 ssh <nas> 'cd /volume1/docker/home && . ./.env && printf "<map><string name=\"url\">https://%s:3443</string><string name=\"token\">%s</string></map>" "$NAS_TS_NAME" "$DESK_TOKEN"' \
   | adb shell "run-as it.achar0.desk sh -c 'mkdir -p shared_prefs && cat > shared_prefs/desk.xml'"
 ```
+
+## Changelog
+
+**Redesign (December 2026)**
+
+- Apple-like look: iOS dark colours, Inter, rounded cards, springs and haptics.
+- Three main-screen faces (Classico, Grande, Analogico), rolling digits, tap targets that open the matching screen or a problems card.
+- Automatic red night mode from the light sensor.
+- Calendar with colour capsules, a current-time line that stays in view and event cards with details.
+- Weather with an animated sky, a 12-hour temperature curve and min / max bars.
+- NAS ring and temperature pills, network speed bar and live traffic chart, device tiles that flip to show the IP.
+- Settings redone in iOS style with the night switch and the face picker.
+- Updates are checked every 30 min (was 6 h).

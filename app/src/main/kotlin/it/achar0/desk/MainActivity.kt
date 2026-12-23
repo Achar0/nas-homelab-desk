@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -48,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -60,6 +57,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import it.achar0.desk.ui.Motion
 import it.achar0.desk.ui.OverlayHost
+import it.achar0.desk.ui.nightFilter
 import it.achar0.desk.ui.reducedMotion
 import it.achar0.desk.ui.rememberHaptics
 import java.time.ZoneId
@@ -183,25 +181,7 @@ class MainActivity : ComponentActivity() {
         animationSpec = if (reduce) snap() else tween(durationMillis = 1200, easing = LinearOutSlowInEasing),
         label = "nightMode",
       )
-      Box(
-        Modifier.fillMaxSize().background(Color.Black).graphicsLayer {
-          val p = nightProgress.coerceIn(0f, 1f)
-          renderEffect = if (p == 0f) {
-            null
-          } else {
-            val q = 1f - p
-            val m = ColorMatrix(
-              floatArrayOf(
-                1f - 0.70f * p, 0.59f * p, 0.11f * p, 0f, 0f,
-                0f, q, 0f, 0f, 0f,
-                0f, 0f, q, 0f, 0f,
-                0f, 0f, 0f, 1f, 0f,
-              ),
-            )
-            android.graphics.RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(m)).asComposeRenderEffect()
-          }
-        },
-      ) {
+      Box(Modifier.fillMaxSize().background(Color.Black).nightFilter(nightProgress)) {
         if (settings) {
           SettingsScreen(
             prefs = prefs,
