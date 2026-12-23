@@ -55,7 +55,6 @@ import it.achar0.desk.ui.Motion
 import it.achar0.desk.ui.pressable
 import it.achar0.desk.ui.reducedMotion
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.TextStyle as DateTextStyle
@@ -70,8 +69,16 @@ data class DetailsView(val details: Details?, val at: Long, val last: DetailsFet
 
 /** Black page with the drift, a small title, the clock, and "aggiornato alle" when the data is old. */
 @Composable
-private fun Page(title: String, now: ZonedDateTime, drift: Pair<Dp, Dp>, stale: String?, content: @Composable ColumnScope.() -> Unit) {
+private fun Page(
+  title: String,
+  now: ZonedDateTime,
+  drift: Pair<Dp, Dp>,
+  stale: String?,
+  background: @Composable () -> Unit = {},
+  content: @Composable ColumnScope.() -> Unit,
+) {
   Box(Modifier.fillMaxSize().background(Color.Black)) {
+    background()
     Column(Modifier.fillMaxSize().offset(drift.first, drift.second).padding(start = 40.dp, end = 40.dp, top = 24.dp, bottom = 28.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text(title.uppercase(), style = DeskType.Caption.copy(fontWeight = FontWeight.SemiBold), color = DeskColors.Secondary)
@@ -90,12 +97,17 @@ private fun Page(title: String, now: ZonedDateTime, drift: Pair<Dp, Dp>, stale: 
 
 /** A page fed by the details endpoint: empty state until the first answer, then the last data. */
 @Composable
-private fun DetailsPage(
-  title: String, v: DetailsView, now: ZonedDateTime, drift: Pair<Dp, Dp>, content: @Composable ColumnScope.(Details) -> Unit,
+internal fun DetailsPage(
+  title: String,
+  v: DetailsView,
+  now: ZonedDateTime,
+  drift: Pair<Dp, Dp>,
+  background: @Composable () -> Unit = {},
+  content: @Composable ColumnScope.(Details) -> Unit,
 ) {
   val d = v.details
   val stale = d?.let { staleLabel(v.at, now.toInstant().toEpochMilli(), now.zone) }
-  Page(title, now, drift, stale) {
+  Page(title, now, drift, stale, background) {
     if (d == null) {
       val error = v.last != null && v.last !is DetailsFetch.Ok
       Text(emptyText(v.last), style = DeskType.Title.copy(fontWeight = FontWeight.Normal), color = if (error) DeskColors.Orange else DeskColors.Secondary)
@@ -107,7 +119,7 @@ private fun DetailsPage(
 
 /** A section the NAS could not read. */
 @Composable
-private fun Dash() = Text("—", style = DeskType.Title.copy(fontWeight = FontWeight.Normal), color = DeskColors.Secondary)
+internal fun Dash() = Text("—", style = DeskType.Title.copy(fontWeight = FontWeight.Normal), color = DeskColors.Secondary)
 
 // ---- 2 Calendar ----
 
@@ -440,34 +452,6 @@ fun EventCard(
         style = DeskType.Callout,
         color = DeskColors.Label.copy(alpha = 0.80f),
       )
-    }
-  }
-}
-
-// ---- 3 Weather ----
-
-@Composable
-fun WeatherPage(v: DetailsView, now: ZonedDateTime, drift: Pair<Dp, Dp>) = DetailsPage("Meteo", v, now, drift) { d ->
-  val w = d.weather ?: return@DetailsPage Dash()
-  Row(Modifier.fillMaxWidth()) {
-    w.hours.forEach { h ->
-      Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("${Instant.ofEpochSecond(h.t).atZone(now.zone).hour}", style = DeskType.Caption.copy(fontFeatureSettings = "tnum"), color = DeskColors.Secondary)
-        Text(h.icon, style = DeskType.Body.copy(fontSize = 28.sp))
-        Text("${h.temp}°", style = DeskType.Body.copy(fontSize = 24.sp, fontFeatureSettings = "tnum"), color = DeskColors.Label)
-        Text(if (h.rain > 0) "${h.rain}%" else " ", style = DeskType.Footnote.copy(fontSize = 16.sp, fontFeatureSettings = "tnum"), color = DeskColors.Cyan)
-      }
-    }
-  }
-  Spacer(Modifier.height(32.dp))
-  w.days.forEach { day ->
-    val date = LocalDate.parse(day.date)
-    Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-      val name = date.dayOfWeek.getDisplayName(DateTextStyle.FULL, IT).replaceFirstChar { it.uppercase() }
-      Text("$name ${date.dayOfMonth}", style = DeskType.Body.copy(fontSize = 26.sp), color = DeskColors.Label, modifier = Modifier.width(230.dp))
-      Text(day.icon, style = DeskType.Title.copy(fontWeight = FontWeight.Normal), modifier = Modifier.width(64.dp))
-      Text("${day.min}° / ${day.max}°", style = DeskType.Body.copy(fontSize = 26.sp, fontFeatureSettings = "tnum"), color = DeskColors.Label, modifier = Modifier.width(170.dp))
-      if (day.rain > 0) Text("pioggia ${day.rain}%", style = DeskType.Body.copy(fontFeatureSettings = "tnum"), color = DeskColors.Cyan)
     }
   }
 }

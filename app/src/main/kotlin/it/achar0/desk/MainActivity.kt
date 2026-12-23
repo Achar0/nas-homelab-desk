@@ -357,7 +357,7 @@ class MainActivity : ComponentActivity() {
                   card = Card.Event(block)
                 },
               )
-              2 -> WeatherPage(details, now, d)
+              2 -> WeatherPage(details, now, d, visible = pager.currentPage == 2)
               3 -> NasPage(details, now, d)
               4 -> NetworkPage(details, now, d)
               else -> DevicesPage(details, now, d)
