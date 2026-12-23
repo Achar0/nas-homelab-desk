@@ -29,12 +29,12 @@ class DevicesTest {
 
   @Test fun other() {
     assertEquals(DeviceKind.OTHER, deviceKind("unknown"))
-    assertEquals(DeviceKind.OTHER, deviceKind("192.168.1.40"))
+    assertEquals(DeviceKind.OTHER, deviceKind("10.0.0.40"))
   }
 
   @Test fun unnamed_when_name_is_an_ip() {
-    assertEquals(true, unnamed(LanDevice("192.168.1.40", "192.168.1.40")))
+    assertEquals(true, unnamed(LanDevice("10.0.0.40", "10.0.0.40")))
     assertEquals(true, unnamed(LanDevice("10.0.0.7", "10.0.0.8")))
-    assertEquals(false, unnamed(LanDevice("smart-kettle-v2", "192.168.1.41")))
+    assertEquals(false, unnamed(LanDevice("smart-kettle-v2", "10.0.0.41")))
   }
 }
