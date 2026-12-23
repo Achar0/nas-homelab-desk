@@ -368,7 +368,8 @@ fun AnalogicoFace(
         timeMs = { if (active) nowMs else staticMs },
         offsetSeconds = zdt.offset.totalSeconds,
         reduce = reduce,
-        modifier = Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true),
+        // inset so the drift never pushes the dial onto the screen edge
+        modifier = Modifier.fillMaxHeight().padding(vertical = 16.dp).aspectRatio(1f, matchHeightConstraintsFirst = true),
       )
       Column(Modifier.weight(1f).fillMaxHeight()) {
         Row(

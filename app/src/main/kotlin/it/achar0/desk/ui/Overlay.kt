@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,14 +55,21 @@ fun OverlayHost(
       Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = DIM_ALPHA * clampedBg)))
     }
 
-    if (card != null) {
-      BackHandler(onBack = onDismiss)
+    // keep the last card around so it can animate out after `card` turns null
+    // (only read while card is null, so updating it never recomposes anything)
+    var shown by remember { mutableStateOf(card) }
+    SideEffect { if (card != null) shown = card }
+    val vis = remember { Animatable(0f) }
+    LaunchedEffect(card != null, reduce) {
+      val target = if (card != null) 1f else 0f
+      if (reduce) vis.snapTo(target) else vis.animateTo(target, Motion.gentle)
+      if (card == null) shown = null
+    }
 
-      val entry = remember { Animatable(if (reduce) 1f else 0f) }
-      LaunchedEffect(reduce) {
-        if (reduce) entry.snapTo(1f) else entry.animateTo(1f, Motion.gentle)
-      }
+    if (card != null) BackHandler(onBack = onDismiss)
 
+    val visible = card ?: shown
+    if (visible != null) {
       val thresholdPx = with(LocalDensity.current) { DISMISS_DRAG.toPx() }
       var dragY by remember { mutableFloatStateOf(0f) }
       val dragOffset by animateFloatAsState(
@@ -68,31 +77,30 @@ fun OverlayHost(
         animationSpec = if (reduce) snap() else Motion.snappy,
         label = "overlayDrag",
       )
+      // while closing, touches pass through to the page underneath
+      val input = if (card == null) Modifier else Modifier
+        .pointerInput(onDismiss, thresholdPx) {
+          detectVerticalDragGestures(
+            onDragStart = { dragY = 0f },
+            onVerticalDrag = { _, dragAmount -> dragY = (dragY + dragAmount).coerceAtLeast(0f) },
+            onDragEnd = {
+              val shouldDismiss = dragY > thresholdPx
+              dragY = 0f
+              if (shouldDismiss) onDismiss()
+            },
+            onDragCancel = { dragY = 0f },
+          )
+        }
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismiss,
+        )
 
-      Box(
-        Modifier.fillMaxSize()
-          .pointerInput(onDismiss, thresholdPx) {
-            detectVerticalDragGestures(
-              onDragStart = { dragY = 0f },
-              onVerticalDrag = { _, dragAmount -> dragY = (dragY + dragAmount).coerceAtLeast(0f) },
-              onDragEnd = {
-                val shouldDismiss = dragY > thresholdPx
-                dragY = 0f
-                if (shouldDismiss) onDismiss()
-              },
-              onDragCancel = { dragY = 0f },
-            )
-          }
-          .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onDismiss,
-          ),
-        contentAlignment = Alignment.Center,
-      ) {
+      Box(Modifier.fillMaxSize().then(input), contentAlignment = Alignment.Center) {
         Box(
           Modifier.graphicsLayer {
-            val p = entry.value
+            val p = vis.value
             val s = 0.9f + 0.1f * p
             scaleX = s
             scaleY = s
@@ -104,7 +112,7 @@ fun OverlayHost(
             onClick = {},
           ),
         ) {
-          card()
+          visible()
         }
       }
     }
