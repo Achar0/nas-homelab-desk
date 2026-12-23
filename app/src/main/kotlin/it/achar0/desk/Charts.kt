@@ -65,3 +65,18 @@ fun tempColor(t: Float): Color = when {
   t < 25f -> lerp(DeskColors.Yellow, DeskColors.Orange, (t - 18f) / 7f)
   else -> DeskColors.Orange
 }
+
+/** Samples kept for the live network chart: one per details fetch, so about 10 minutes. */
+const val SERIES_CAP = 20
+
+/** The last [cap] samples, oldest first. Plain class: callers publish [values] snapshots into Compose state. */
+class Series(val cap: Int = SERIES_CAP) {
+  private val buf = ArrayDeque<Double>(cap)
+
+  fun add(v: Double) {
+    buf.addLast(v)
+    while (buf.size > cap) buf.removeFirst()
+  }
+
+  val values: List<Double> get() = buf.toList()
+}

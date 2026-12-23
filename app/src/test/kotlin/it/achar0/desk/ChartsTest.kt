@@ -61,4 +61,28 @@ class ChartsTest {
     assertEquals(DeskColors.Orange, tempColor(35f))
     assertEquals(lerp(teal, DeskColors.Yellow, 0.5f), tempColor(15f))
   }
+
+  @Test fun series_keeps_last_cap_values_oldest_first() {
+    val s = Series()
+    for (i in 1..25) s.add(i.toDouble())
+    assertEquals((6..25).map { it.toDouble() }, s.values)
+  }
+
+  @Test fun series_below_cap_keeps_all() {
+    val s = Series(3)
+    s.add(1.0)
+    s.add(2.0)
+    assertEquals(listOf(1.0, 2.0), s.values)
+  }
+
+  @Test fun series_values_is_a_snapshot() {
+    val s = Series(3)
+    s.add(1.0)
+    val snap = s.values
+    s.add(2.0)
+    s.add(3.0)
+    s.add(4.0)
+    assertEquals(listOf(1.0), snap)
+    assertEquals(listOf(2.0, 3.0, 4.0), s.values)
+  }
 }

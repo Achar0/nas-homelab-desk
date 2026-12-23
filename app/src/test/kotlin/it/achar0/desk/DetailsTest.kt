@@ -63,6 +63,18 @@ class FormatTest {
     assertEquals("4,5 Mbit/s", bits(4.5e6))
   }
 
+  @Test fun bits_parts_split_number_and_unit() {
+    assertEquals("306" to "Mbit/s", bitsParts(306e6))
+    assertEquals("1,3" to "Gbit/s", bitsParts(1.25e9))
+  }
+
+  @Test fun bits_is_the_joined_parts() {
+    for (v in listOf(0.0, 950.0, 306e6, 1.25e9)) {
+      val (n, u) = bitsParts(v)
+      assertEquals("$n $u", bits(v))
+    }
+  }
+
   @Test fun ago_in_italian() {
     val now = 1_000_000L
     assertEquals("ora", ago(now - 30, now))

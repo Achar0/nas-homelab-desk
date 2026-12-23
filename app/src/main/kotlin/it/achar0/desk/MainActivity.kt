@@ -105,6 +105,9 @@ class MainActivity : ComponentActivity() {
   private var plan by mutableStateOf<Plan?>(null)
   private var agenda by mutableStateOf<Agenda?>(null)
   private var details by mutableStateOf(DetailsView(null, 0L, null))
+  private val rxSeries = Series()
+  private val txSeries = Series()
+  private var samples by mutableStateOf(emptyList<Double>() to emptyList<Double>())   // NAS ↓/↑ for the live chart
   private var home by mutableIntStateOf(0)   // bumped to send the pager back to the main screen
   private var page = 0                     // the settled page, read by the minute tick
   private var lastTouch = System.currentTimeMillis()
@@ -358,8 +361,8 @@ class MainActivity : ComponentActivity() {
                 },
               )
               2 -> WeatherPage(details, now, d, visible = pager.currentPage == 2)
-              3 -> NasPage(details, now, d)
-              4 -> NetworkPage(details, now, d)
+              3 -> NasPage(details, now, d, visible = pager.currentPage == 3)
+              4 -> NetworkPage(details, now, d, samples.first, samples.second, visible = pager.currentPage == 4)
               else -> DevicesPage(details, now, d)
             }
           }
@@ -404,6 +407,13 @@ class MainActivity : ComponentActivity() {
   private suspend fun fetchDetails() {
     val r = withContext(Dispatchers.IO) { DeskApi(prefs).details() }
     details = if (r is DetailsFetch.Ok) DetailsView(r.details, System.currentTimeMillis(), r) else details.copy(last = r)
+    if (r is DetailsFetch.Ok) {
+      r.details.network?.let { n ->
+        n.rx?.let(rxSeries::add)
+        n.tx?.let(txSeries::add)
+      }
+      samples = rxSeries.values to txSeries.values
+    }
   }
 
   /** Back to the main screen once nobody has touched the display for 5 minutes (and so at 06:00). */

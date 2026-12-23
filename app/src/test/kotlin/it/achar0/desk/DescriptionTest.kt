@@ -35,3 +35,15 @@ class DescriptionTest {
     assertEquals("", cleanDescription("   \n <p>&nbsp;</p> <br> "))
   }
 }
+
+class CalendarLabelTest {
+  @Test fun named_calendar_is_kept() {
+    assertEquals("Studio", calendarLabel("  Studio "))
+  }
+
+  @Test fun account_email_or_blank_becomes_generic() {
+    assertEquals("Calendario", calendarLabel("someone@example.com"))
+    assertEquals("Calendario", calendarLabel(""))
+    assertEquals("Calendario", calendarLabel(null))
+  }
+}

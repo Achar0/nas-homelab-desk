@@ -35,12 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.painterResource
@@ -52,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import it.achar0.desk.ui.DeskColors
 import it.achar0.desk.ui.DeskType
 import it.achar0.desk.ui.Motion
+import it.achar0.desk.ui.fadeEdges
 import it.achar0.desk.ui.pressable
 import it.achar0.desk.ui.reducedMotion
 import java.time.Instant
@@ -61,8 +57,6 @@ import java.time.format.TextStyle as DateTextStyle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-private const val LAN_ROWS = 10   // names per column on the devices screen before a new column starts
 
 /** The last /api/desk/details answer, when it arrived (epoch ms), and how the last fetch went. */
 data class DetailsView(val details: Details?, val at: Long, val last: DetailsFetch?)
@@ -197,7 +191,7 @@ private fun DayColumn(
       }
       Spacer(Modifier.height(14.dp))
     }
-    Column(Modifier.weight(1f).fadeTop(scroll.value > 0).verticalScroll(scroll)) {
+    Column(Modifier.weight(1f).fadeEdges(scroll.canScrollBackward, scroll.canScrollForward).verticalScroll(scroll)) {
     if (blocks.isEmpty()) {
       Line("Niente in programma", DeskColors.Secondary, DeskType.Body)
     } else if (isToday) {
@@ -211,17 +205,6 @@ private fun DayColumn(
     }
   }
 }
-
-/** Soft 24 dp fade at the top edge once content has scrolled under it, instead of a hard cut. */
-private fun Modifier.fadeTop(on: Boolean): Modifier = if (!on) this else this
-  .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-  .drawWithContent {
-    drawContent()
-    drawRect(
-      Brush.verticalGradient(0f to Color.Transparent, 24.dp.toPx() / size.height to Color.Black),
-      blendMode = BlendMode.DstIn,
-    )
-  }
 
 @Composable
 private fun AllDayPill(b: Block, onClick: () -> Unit) {
@@ -377,7 +360,7 @@ fun EventCard(
       "${hm(block.start, zone)}–${hm(block.end, zone)} · ${duration(block.end - block.start)}"
     }
   }
-  val calendarName = details?.calendar?.trim().orEmpty()
+  val calendarName = calendarLabel(details?.calendar)
   val location = details?.location?.trim().orEmpty()
   val description = remember(details?.description) {
     details?.description?.let { cleanDescription(it) }.orEmpty()
@@ -452,135 +435,6 @@ fun EventCard(
         style = DeskType.Callout,
         color = DeskColors.Label.copy(alpha = 0.80f),
       )
-    }
-  }
-}
-
-// ---- 4 NAS ----
-
-@Composable
-fun NasPage(v: DetailsView, now: ZonedDateTime, drift: Pair<Dp, Dp>) = DetailsPage("NAS", v, now, drift) { d ->
-  val s = d.storage ?: return@DetailsPage Dash()
-  val freeRatio = s.size?.let { s.free.toFloat() / it.coerceAtLeast(1) }
-  val raidOk = s.raid?.let { (active, required) -> active >= required }
-  val warn = raidOk == false || s.smartOk == false || (freeRatio != null && freeRatio < 0.1f)
-  Spacer(Modifier.weight(1f))
-  Row {
-    Text(bytes(s.free), style = DeskType.Clock, color = DeskColors.Label, modifier = Modifier.alignByBaseline())
-    Spacer(Modifier.width(18.dp))
-    Text(
-      "liberi" + (s.size?.let { " su ${bytes(it)}" } ?: ""),
-      style = DeskType.Title.copy(fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum"),
-      color = DeskColors.Secondary,
-      modifier = Modifier.alignByBaseline(),
-    )
-  }
-  freeRatio?.let { f ->
-    Spacer(Modifier.height(16.dp))
-    Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(DeskColors.Fill)) {
-      Box(Modifier.fillMaxWidth((1 - f).coerceIn(0f, 1f)).height(10.dp).clip(RoundedCornerShape(5.dp)).background(if (warn) DeskColors.Orange else DeskColors.Label))
-    }
-  }
-  Spacer(Modifier.height(28.dp))
-  val parts = listOfNotNull(
-    s.raid?.let { (a, r) -> "RAID $a/$r " + if (a >= r) "ok" else "degradato" },
-    s.temps.takeIf { it.isNotEmpty() }?.joinToString(" ", prefix = "dischi ") { "$it°" },
-    s.smartOk?.let { if (it) "SMART ok" else "SMART: errori" },
-  )
-  Text(
-    parts.joinToString(" · ").ifEmpty { "—" },
-    style = DeskType.Body.copy(fontSize = 26.sp, fontFeatureSettings = "tnum"),
-    color = if (warn) DeskColors.Orange else DeskColors.Secondary,
-  )
-  Spacer(Modifier.weight(1f))
-}
-
-// ---- 5 Network ----
-
-@Composable
-fun NetworkPage(v: DetailsView, now: ZonedDateTime, drift: Pair<Dp, Dp>) = DetailsPage("Rete", v, now, drift) { d ->
-  val n = d.network ?: return@DetailsPage Dash()
-  Spacer(Modifier.weight(1f))
-  val internet = (n.down?.let(::bits) ?: "—") +
-    (n.median?.let { " (di solito ${bits(it)})" } ?: "") +
-    (n.ping?.let { " · ping ${it.roundToInt()} ms" } ?: "")
-  NetRow("Internet", internet)
-  NetRow("NAS adesso", if (n.rx == null && n.tx == null) "—" else "↓ ${n.rx?.let(::bits) ?: "—"}   ↑ ${n.tx?.let(::bits) ?: "—"}")
-  NetRow("Netwatch", n.netwatch?.let(::netwatchText) ?: "—", warn = (n.netwatch ?: 0) > 0)
-  Spacer(Modifier.weight(1f))
-}
-
-@Composable
-private fun NetRow(label: String, value: String, warn: Boolean = false) {
-  Row(Modifier.padding(bottom = 26.dp), verticalAlignment = Alignment.Top) {
-    Text(label, style = DeskType.Body, color = DeskColors.Secondary, modifier = Modifier.width(190.dp).padding(top = 4.dp))
-    Text(
-      value,
-      style = DeskType.Body.copy(fontSize = 28.sp, fontFeatureSettings = "tnum"),
-      color = if (warn) DeskColors.Orange else DeskColors.Label,
-      maxLines = 2,
-      overflow = TextOverflow.Ellipsis,
-    )
-  }
-}
-
-// ---- 6 Devices ----
-
-@Composable
-fun DevicesPage(v: DetailsView, now: ZonedDateTime, drift: Pair<Dp, Dp>) = DetailsPage("Dispositivi", v, now, drift) { d ->
-  Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-    Column(Modifier.weight(1f)) {
-      Text("Tailscale", style = DeskType.Body.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium), color = DeskColors.Label)
-      Spacer(Modifier.height(10.dp))
-      val ts = d.tailscale
-      when {
-        ts == null -> Dash()
-        ts.isEmpty() -> Line("nessun dispositivo", DeskColors.Secondary, DeskType.Callout)
-        else -> ts.forEach { t ->
-          Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(10.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).background(if (t.online) DeskColors.Green else DeskColors.Fill))
-            Spacer(Modifier.width(12.dp))
-            Text(
-              t.name,
-              style = DeskType.Callout,
-              color = if (t.online) DeskColors.Label else DeskColors.Secondary,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f, fill = false),
-            )
-            if (!t.online) t.seen?.let { Text("  " + ago(it, d.now), style = DeskType.Caption.copy(fontFeatureSettings = "tnum"), color = DeskColors.Secondary) }
-          }
-        }
-      }
-    }
-    Column(Modifier.weight(2f)) {
-      val lan = d.lan
-      Text(
-        "In casa" + (lan?.let { " (${it.size})" } ?: ""),
-        style = DeskType.Body.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
-        color = DeskColors.Label,
-      )
-      Spacer(Modifier.height(10.dp))
-      when {
-        lan == null -> Dash()
-        lan.isEmpty() -> Line("nessun dispositivo visto", DeskColors.Secondary, DeskType.Callout)
-        else -> Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-          lan.chunked(LAN_ROWS).forEach { col ->
-            Column(Modifier.weight(1f)) {
-              col.forEach {
-                Text(
-                  it.name,
-                  style = DeskType.Caption,
-                  color = DeskColors.Label,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.padding(bottom = 4.dp),
-                )
-              }
-            }
-          }
-        }
-      }
     }
   }
 }

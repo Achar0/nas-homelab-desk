@@ -2,21 +2,30 @@ package it.achar0.desk
 
 import java.time.ZoneId
 import java.util.Locale
-import kotlin.math.round
+import kotlin.math.floor
 
 /** Value + unit, Italian style: one decimal below 10 ("2,3 TB"), none above ("512 GB"). */
-private fun scaled(v: Double, units: List<String>): String {
+private fun scaledParts(v: Double, units: List<String>): Pair<String, String> {
   var x = v
   var i = 0
   while (x >= 999.5 && i < units.lastIndex) { x /= 1000; i++ }
-  val r = round(x * 10) / 10
-  val n = if (r < 10 && i > 0) String.format(Locale.ITALY, "%.1f", r) else round(x).toLong().toString()
-  return "$n ${units[i]}"
+  // half-up, as people read numbers ("1,25" shows as "1,3"); kotlin.math.round would round half to even
+  val r = floor(x * 10 + 0.5) / 10
+  val n = if (r < 10 && i > 0) String.format(Locale.ITALY, "%.1f", r) else floor(x + 0.5).toLong().toString()
+  return n to units[i]
 }
 
-fun bytes(b: Long): String = scaled(b.toDouble(), listOf("B", "kB", "MB", "GB", "TB", "PB"))
+private fun scaled(v: Double, units: List<String>): String = scaledParts(v, units).let { (n, u) -> "$n $u" }
 
-fun bits(bps: Double): String = scaled(bps, listOf("bit/s", "kbit/s", "Mbit/s", "Gbit/s"))
+private val BYTE_UNITS = listOf("B", "kB", "MB", "GB", "TB", "PB")
+private val BIT_UNITS = listOf("bit/s", "kbit/s", "Mbit/s", "Gbit/s")
+
+fun bytes(b: Long): String = scaled(b.toDouble(), BYTE_UNITS)
+
+/** [bits] split into number and unit ("306" to "Mbit/s"), for a big number with a smaller unit next to it. */
+fun bitsParts(bps: Double): Pair<String, String> = scaledParts(bps, BIT_UNITS)
+
+fun bits(bps: Double): String = scaled(bps, BIT_UNITS)
 
 /** "ora", "5 min fa", "2 h fa", "3 g fa". Times in epoch seconds. */
 fun ago(seen: Long, now: Long): String {
@@ -110,3 +119,7 @@ fun cleanDescription(text: String, maxLines: Int = 6): String {
   kept[kept.lastIndex] = kept.last() + "…"
   return kept.joinToString("\n")
 }
+
+/** The event card's calendar line. A Google account's main calendar is named after its email: show a generic word instead. */
+fun calendarLabel(name: String?): String =
+  name?.trim()?.takeIf { it.isNotEmpty() && '@' !in it } ?: "Calendario"
