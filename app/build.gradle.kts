@@ -21,14 +21,12 @@ android {
     manifestPlaceholders["cleartext"] = "false"
   }
 
-  // OTA: every APK must carry the same key, or the phone refuses the update. The laptop's debug keystore;
-  // CI gets the same file from the DEBUG_KEYSTORE_B64 secret through DESK_KEYSTORE.
+  // OTA: every APK must carry the same key, or the phone refuses the update. It is the laptop's debug keystore
+  // (~/.android/debug.keystore); to publish, CI gets the same file from the DEBUG_KEYSTORE_B64 secret through
+  // DESK_KEYSTORE. Without either, Android makes a key of its own: enough to test, useless on the phone.
   signingConfigs {
     getByName("debug") {
-      storeFile = file(System.getenv("DESK_KEYSTORE") ?: "${System.getProperty("user.home")}/.android/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      System.getenv("DESK_KEYSTORE")?.let { storeFile = file(it) }
     }
   }
 
