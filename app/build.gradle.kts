@@ -9,7 +9,7 @@ val commitCount = System.getenv("DESK_VERSION_CODE")?.toInt()
 
 android {
   namespace = "it.achar0.desk"
-  compileSdk = 36
+  compileSdk { version = release(37) { minorApiLevel = 2 } }   // only what the libraries are compiled against
   defaultConfig {
     applicationId = "it.achar0.desk"
     minSdk = 34
