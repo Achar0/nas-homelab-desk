@@ -1,0 +1,18 @@
+# Once a month, one pull request per kind of update. When its checks are green it can be merged: the desk phone then
+# offers the new version. See docs/updating.md.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      gradle:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

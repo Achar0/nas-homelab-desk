@@ -16,6 +16,15 @@ class DeskApiTest {
   }
 }
 
+class ForDisplayTest {
+  private val desk = Desk(true, emptyList(), 7, "☁️", "Porta l'ombrello")
+
+  @Test fun old_weather_is_not_shown() {
+    assertEquals(desk, desk.forDisplay(WEATHER_MAX_AGE_MS))
+    assertEquals(Desk(true, emptyList(), null, null, null), desk.forDisplay(WEATHER_MAX_AGE_MS + 1))
+  }
+}
+
 class FetchTest {
   @Test fun status_codes() {
     assertEquals(Fetch.Ok(Desk(true, emptyList(), null, null, null)),

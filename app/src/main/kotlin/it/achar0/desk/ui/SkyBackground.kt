@@ -9,14 +9,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ShaderBrush
 import it.achar0.desk.Sky
+import kotlinx.coroutines.delay
 import org.intellij.lang.annotations.Language
 
-private const val FRAME_INTERVAL_NS = 33_333_333L   // ≤ 30 fps
-private const val WRAP_NS = 3_600_000_000_000L      // 1 h (exact multiple of 12 s thunder cycle)
+private const val FPS = 30
+private const val WRAP_FRAMES = 3_600 * FPS         // 1 h (exact multiple of 12 s thunder cycle)
 private const val SKY_ALPHA = 0.28f                 // ≤ 0.30 max strength
 
 @Language("AGSL")
@@ -252,16 +252,11 @@ fun SkyBackground(
 
   LaunchedEffect(visible, reduce) {
     if (!visible || reduce) return@LaunchedEffect
-    var startNs = -1L
-    var lastNs = -1L
-    while (visible) {
-      withFrameNanos { frameNs ->
-        if (startNs < 0L) startNs = frameNs
-        if (lastNs < 0L || frameNs - lastNs >= FRAME_INTERVAL_NS) {
-          lastNs = frameNs
-          timeSec = ((frameNs - startNs) % WRAP_NS) / 1_000_000_000f
-        }
-      }
+    var frame = 0
+    while (true) {   // a delay, not withFrameNanos: that one wakes the phone at every refresh, 144 times a second
+      timeSec = frame.toFloat() / FPS
+      frame = (frame + 1) % WRAP_FRAMES
+      delay(1_000L / FPS)
     }
   }
 

@@ -27,7 +27,9 @@ Screens 3–6 read `GET /api/desk/details` only while one of them is shown: on a
 
 - Polls Home every 60 s. Reports the battery when the charger is plugged or unplugged, when a threshold is crossed (≤ 25 %, ≥ 80 %), and every 15 min. Home decides whether to send a reminder.
 - Screen kept on 06:00–23:00. At 23:00 the normal timeout turns it off; at 06:00 an alarm clock brings it back. Starts by itself after a reboot. Back does nothing on the display.
-- **Settings:** hold **two fingers for 2 s**. You set Home's address and the token there; "Prova" tests what is typed without saving it. The same screen has the night-mode switch, the face picker and the update check.
+- After an unexpected error it opens again in 3 s. After the third within an hour it shows a plain screen instead, which only looks for a newer version and offers it: so a broken version can still be replaced without a cable. **Riprova**, or 06:00, tries the display again.
+- With the NAS off, the weather it had stays for two hours, then goes away: better none than wrong.
+- **Settings:** hold **two fingers for 2 s**. You set Home's address and the token there; "Prova" tests what is typed without saving it. The same screen has the night-mode switch, the face picker, the update check and the last unexpected error. Left open for 5 minutes, it closes.
 
 ## Design
 
@@ -36,16 +38,15 @@ Apple-like, within what Android allows:
 - **Look:** black background, iOS dark-mode colours and grey levels, cards on `#1C1C1E` with large rounded corners. Text is [Inter](https://rsms.me/inter/) (OFL), with tabular figures for clocks and numbers. The app ships static instances cut from the variable font by `third_party/inter/make_static.py`, because HyperOS ignores font variation settings and drew every weight as Regular. Icons are Material Symbols Rounded.
 - **Motion:** springs instead of fixed-length animations, a light tick when a page settles and a firmer one when a card opens. Cards blur the page behind them and close with Back, a tap outside or a swipe down. With animations turned off in Android's developer options (animator scale 0), everything snaps.
 - **Night mode:** in a dark room (≤ 3 lux for 20 s) the screen fades to red monochrome at 2 % brightness, like the iPhone's StandBy; it comes back after 5 s at ≥ 10 lux. It can be turned off in Settings.
-- **Weather sky:** an AGSL shader at most 30 % strong and 30 fps, running only while the weather screen is shown.
+- **Weather sky:** an AGSL shader at most 30 % strong and 30 fps, running only while the weather screen is shown. The second hand of Analogico moves 30 times a second too, over a dial drawn once.
 
 ## Updates (OTA)
 
-Push to `main`, then one tap on the phone. No laptop or cable needed:
+Merge into `main`, then one tap on the phone. No laptop or cable needed:
 
-1. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the APK signed with our key, checks the key's fingerprint and publishes the APK as Release `v<N>`. N is the commit count, which is also the app's `versionCode`. If a test fails, no Release is published.
+1. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, uses the app on a virtual phone, builds the APK signed with our key, checks the key's fingerprint and publishes the APK (3 MB) as Release `v<N>`. N is the commit count, which is also the app's `versionCode`. If anything fails, no Release is published. Changes to the documentation alone publish nothing.
 2. The app checks the latest Release at start and every 30 min between 06:00 and 23:00, or right away with **Cerca aggiornamenti** in Settings. Settings also show the installed version and the outcome of the last check, for example "22:19 · non riuscito: HTTP 403"; the details are in `adb logcat -s DeskUpdater`.
-3. When a newer version is downloaded, the display shows **"Aggiorna a vN ›"** above the NAS line. Tap it, then tap **Installa** in the system installer. About 45 s later the display comes back by itself, whether the update was installed or cancelled.
-
+3. A newer version is downloaded once and kept until it is installed: the display shows **"Aggiorna a vN ›"** above the NAS line. Tap it, then tap **Installa** in the system installer. About 45 s later the display comes back by itself, whether the update was installed or cancelled.
 4. After every new version the display shows **"Riattiva l'avvio automatico ›"**. Tap it to open HyperOS's autostart list (or the app's info page) and turn Desk back on. HyperOS turns autostart off on every install, over USB too. Without it, the display can't bring itself back: the 06:00 wake-up and the start after a reboot stop working. The app can't read that setting, so the line disappears once tapped.
 
 **Why a tap is needed.** HyperOS refuses to let an app install itself through Android's PackageInstaller. The log says `assertCallerAndPackage … Permission denied`, even after every Google check has allowed the install. The system installer is allowed to do it, but it asks for confirmation.
@@ -54,7 +55,9 @@ Push to `main`, then one tap on the phone. No laptop or cable needed:
 
 **Signing.** The key is the laptop's debug keystore (`~/.android/debug.keystore`), stored as the repo secret `DEBUG_KEYSTORE_B64` and passed to Gradle as `DESK_KEYSTORE`. If the key is lost, updates stop: Android refuses an APK signed with another key. Then you have to uninstall the app and reinstall it over USB.
 
-**A bad version.** Push a fix. Installing over USB is the last resort.
+**Coming back by itself.** Android stops apps from opening from the background. HyperOS lets this one through when autostart is on; Android itself does when the app may "display over other apps". Settings asks for that permission until it is given, and it stays after an update. On a virtual phone with plain Android 16 it is enough for 06:00, reboots and errors; whether it also spares the autostart step on HyperOS is still to be tried.
+
+**A bad version.** Push a fix: even an app that closes at every start can install it (see [How it behaves](#how-it-behaves)). Installing over USB is the last resort.
 
 **Testing an update over USB.** Build with `DESK_VERSION_CODE=<an older number>` and install that build. The app will then offer the latest Release.
 
@@ -68,20 +71,32 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk ANDROID_HOME=~/.local/share/android-sdk .
 
 SDK used: command-line tools 17093898, platform 36, build-tools 36.1.0, JDK 21.
 
+Libraries, a new Android, what to try by hand: [docs/updating.md](docs/updating.md).
+
 ## Testing
 
+- **On a virtual phone:** `tools/virtual_phone.py` creates one with Android 16, installs the app and uses it as a person would, with a made-up Home, GitHub and calendar: every screen, a problem of the NAS, night mode, an update from offer to restart, a reboot, 06:00, random touches, three errors in a row. 27 checks, under 3 minutes; CI runs them on every change.
+
+  ```sh
+  tools/virtual_phone.py create     # once
+  tools/virtual_phone.py start
+  tools/virtual_phone.py install
+  tools/virtual_phone.py check
+  ```
+
 - **Unit tests** (JVM) cover the logic: night-mode thresholds, the night-time rule, the sky picked from the weather icon, chart maths, the sparkline buffer, the device icon guess, text formatting, release checks. `./gradlew testDebugUnitTest`; CI runs them before every release.
-- **Screenshots:** `ScreensTest` renders every screen and face with made-up data (rain at night, long names, empty and error states, night mode) and saves PNGs. **Run it on the emulator only**, started with `-gpu host` (the default software renderer crashes on the weather shader):
+- **Screenshots:** `ScreensTest` renders every screen and face with made-up data (rain at night, long names, empty and error states, night mode) and saves PNGs. **Run it on the virtual phone only:**
 
   ```sh
   ./gradlew assembleScreens assembleScreensAndroidTest
-  adb -s emulator-5554 install -r app/build/outputs/apk/screens/app-screens.apk
-  adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/screens/app-screens-androidTest.apk
-  adb -s emulator-5554 shell am instrument -w it.achar0.desk.test/androidx.test.runner.AndroidJUnitRunner
-  adb -s emulator-5554 pull /sdcard/Android/data/it.achar0.desk/files/screens screens/
+  adb -s emulator-5584 uninstall it.achar0.desk
+  adb -s emulator-5584 install app/build/outputs/apk/screens/app-screens.apk
+  adb -s emulator-5584 install -r app/build/outputs/apk/androidTest/screens/app-screens-androidTest.apk
+  adb -s emulator-5584 shell am instrument -w it.achar0.desk.test/androidx.test.runner.AndroidJUnitRunner
+  adb -s emulator-5584 pull /sdcard/Android/data/it.achar0.desk/files/screens screens/
   ```
 
-  Don't use `connectedAndroidTest`: it uninstalls the app afterwards, settings and token included. Never run it on the phone. The tests use a separate `screens` build type so the Compose test activity never ends up in the OTA APK.
+  Don't use `connectedAndroidTest`: it uninstalls the app afterwards, settings and token included. Never run it on the phone. The tests use a separate `screens` build type so the Compose test activity never ends up in the other APKs.
 
 ## Install (HyperOS)
 
@@ -91,10 +106,11 @@ SDK used: command-line tools 17093898, platform 36, build-tools 36.1.0, JDK 21.
 4. `adb shell cmd appops set it.achar0.desk 10008 allow` (HyperOS autostart)
 5. `adb shell dumpsys deviceidle whitelist +it.achar0.desk`
 6. `adb shell appops set it.achar0.desk REQUEST_INSTALL_PACKAGES allow` (lets it hand updates to the system installer)
+7. `adb shell appops set it.achar0.desk SYSTEM_ALERT_WINDOW allow` (lets it come back by itself; or Settings → **Consenti a Desk di riaprirsi da sola**)
 
 ## Configure without typing the token
 
-With the app stopped, pipe the NAS's `.env` values into the app's preferences (debug build only; nothing is printed):
+With the app stopped, pipe the NAS's `.env` values into the app's preferences (nothing is printed). Only the debug build allows it: install that first, and the updates that follow keep the settings.
 
 ```sh
 ssh <nas> 'cd /volume1/docker/home && . ./.env && printf "<map><string name=\"url\">https://%s:3443</string><string name=\"token\">%s</string></map>" "$NAS_TS_NAME" "$DESK_TOKEN"' \
@@ -102,6 +118,14 @@ ssh <nas> 'cd /volume1/docker/home && . ./.env && printf "<map><string name=\"ur
 ```
 
 ## Changelog
+
+**Harder to break (December 2026)**
+
+- An unexpected error no longer leaves the phone dark until 06:00; three in a row open a screen that can still update the app.
+- Updates: 3 MB instead of 29, downloaded once instead of every half hour, checked before being offered.
+- The second hand of Analogico moves again: it stopped after the first minute.
+- Opens in half the time and uses a third of the memory, being built optimised instead of for debugging.
+- Every change is tried on a virtual phone before it is published.
 
 **Redesign (December 2026)**
 

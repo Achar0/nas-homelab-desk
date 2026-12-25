@@ -6,16 +6,20 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- setAlarmClock() for the 06:00 wake-up and the start after boot -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- "Display over other apps": what lets those alarms open the display from the background (see Wake.kt) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- OTA: hands downloaded Releases to the system installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
+        android:name=".DeskApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Desk">
+        android:theme="@style/Theme.Desk"
+        android:usesCleartextTraffic="${cleartext}">
         <activity
             android:name=".MainActivity"
             android:screenOrientation="sensorLandscape"
@@ -29,9 +33,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Instead of the display after three crashes: it can still install a newer version -->
+        <activity
+            android:name=".SafeActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true" />
         <receiver
             android:name=".BootReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>

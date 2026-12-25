@@ -18,25 +18,33 @@ android {
     versionCode = commitCount
     versionName = "v$commitCount"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    manifestPlaceholders["cleartext"] = "false"
   }
 
-  // OTA: every APK must carry the same key, or the phone refuses the update. The laptop's debug keystore;
-  // CI gets the same file from the DEBUG_KEYSTORE_B64 secret through DESK_KEYSTORE.
+  // OTA: every APK must carry the same key, or the phone refuses the update. It is the laptop's debug keystore
+  // (~/.android/debug.keystore); to publish, CI gets the same file from the DEBUG_KEYSTORE_B64 secret through
+  // DESK_KEYSTORE. Without either, Android makes a key of its own: enough to test, useless on the phone.
   signingConfigs {
     getByName("debug") {
-      storeFile = file(System.getenv("DESK_KEYSTORE") ?: "${System.getProperty("user.home")}/.android/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      System.getenv("DESK_KEYSTORE")?.let { storeFile = file(it) }
     }
   }
 
   buildTypes {
+    // OTA: optimised (a tenth of the debug APK, and Compose runs much faster), signed with the same key
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      signingConfig = signingConfigs.getByName("debug")
     }
-    // Screenshot tests only. The OTA ships the debug APK, so the Compose test activity must not go in there.
+    // The release, but its Home and its GitHub are the ones tools/virtual_phone.py plays, without HTTPS
+    create("virtualPhone") {
+      initWith(getByName("release"))
+      matchingFallbacks += listOf("release")
+      manifestPlaceholders["cleartext"] = "true"
+    }
+    // Screenshot tests only: the Compose test activity must not go in the other APKs
     create("screens") {
       initWith(getByName("debug"))
       matchingFallbacks += listOf("debug")
@@ -74,7 +82,7 @@ dependencies {
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.material3)
   testImplementation(libs.junit)
-  testImplementation("org.json:json:20250517")   // the real org.json for JVM tests (android.jar only has stubs)
+  testImplementation(libs.json)   // the real org.json for JVM tests (android.jar only has stubs)
   androidTestImplementation(composeBom)
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.test.ext.junit)

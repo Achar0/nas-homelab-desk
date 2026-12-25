@@ -66,6 +66,7 @@ fun SettingsScreen(
   onReady: (Int) -> Unit,
   onNightAutoChange: (Boolean) -> Unit = { prefs.nightAuto = it },
   onFaceChange: (Int) -> Unit = { prefs.face = it },
+  lastCrash: String = "",
   drift: Pair<Dp, Dp> = 0.dp to 0.dp,
   onDone: () -> Unit,
 ) {
@@ -212,6 +213,24 @@ fun SettingsScreen(
             }
           }
 
+          if (!updater.mayReopen()) {
+            GroupedSection("Riapertura") {
+              Column(
+                Modifier.fillMaxWidth()
+                  .pressable { updater.openReopenSettings() }
+                  .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Text("Consenti a Desk di riaprirsi da sola", style = DeskType.Callout, color = DeskColors.Blue)
+                Text(
+                  "Nella pagina che si apre, attiva «Mostra sopra altre app»",
+                  style = DeskType.Caption,
+                  color = DeskColors.Secondary,
+                )
+              }
+            }
+          }
+
           GroupedSection("Aggiornamenti") {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
               Text(
@@ -251,6 +270,16 @@ fun SettingsScreen(
               Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text(
                   "Ultimo controllo: $lastStatus",
+                  style = DeskType.Footnote,
+                  color = DeskColors.Secondary,
+                )
+              }
+            }
+            if (lastCrash.isNotEmpty()) {
+              Hairline()
+              Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text(
+                  "Ultima chiusura imprevista: $lastCrash",
                   style = DeskType.Footnote,
                   color = DeskColors.Secondary,
                 )
