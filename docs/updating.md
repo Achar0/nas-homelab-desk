@@ -16,7 +16,7 @@ When something fails, `tools/virtual_phone.py shot screen.png` shows the screen,
 
 Dependabot opens one pull request a month with all of them. Green: merge it. Red: the log names the library; the usual reasons are
 
-- *compile against version N of the Android APIs*: raise `compileSdk` in `app/build.gradle.kts` (not `targetSdk`, see below);
+- *compile against version N.M of the Android APIs*: raise `compileSdk` in `app/build.gradle.kts`, N in `release()` and M in `minorApiLevel` (not `targetSdk`, see below);
 - *requires Android Gradle plugin X* or *Gradle Y*: update that one first, in the same branch;
 - a crash only on the virtual phone: the optimiser removed something used by name. Add a `-keep` line for it in `app/proguard-rules.pro`.
 
