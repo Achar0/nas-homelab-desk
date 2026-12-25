@@ -11,6 +11,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -110,6 +111,7 @@ class MainActivity : ComponentActivity() {
   private var page = 0                     // the settled page, read by the minute tick
   private var lastTouch = System.currentTimeMillis()
   private var desk by mutableStateOf<Desk?>(null)
+  private var deskAt = 0L   // when `desk` arrived
   private var failures by mutableIntStateOf(0)
   private var badToken by mutableStateOf(false)
   private var battery by mutableStateOf<Battery?>(null)
@@ -201,6 +203,7 @@ class MainActivity : ComponentActivity() {
               face = it
               prefs.face = it
             },
+            lastCrash = Crash.last(this@MainActivity),
             drift = drift.first.dp to drift.second.dp,
           ) { settings = false; lifecycleScope.launch { poll() } }
         } else {
@@ -306,8 +309,15 @@ class MainActivity : ComponentActivity() {
             when (i) {
               0 -> DeskFaces(
                 s = DeskState(
-                  now, plan, desk, nasLine(desk, failures, badToken), battery, d.first, d.second,
-                  update, onUpdate = { update = null; updater.install() },
+                  now, plan, desk?.forDisplay(now.toInstant().toEpochMilli() - deskAt), nasLine(desk, failures, badToken), battery,
+                  d.first, d.second,
+                  update, onUpdate = {
+                    val ready = update
+                    if (ready != null && !updater.install(ready)) {   // no longer in the cache: download it again
+                      update = null
+                      updateCheckedAt = 0L
+                    }
+                  },
                   autostart, onAutostart = { prefs.seenVersion = updater.installed(); autostart = false; updater.openAutostartSettings() },
                   onPlan = { goToPage(1) },
                   onWeather = { goToPage(2) },
@@ -398,7 +408,14 @@ class MainActivity : ComponentActivity() {
 
   /** Back to the main screen once nobody has touched the display for 5 minutes (and so at 06:00). */
   private fun maybeGoHome(t: Long) {
-    if (page != 0 && idleReturn(lastTouch, t)) home += 1
+    if (!idleReturn(lastTouch, t)) return
+    if (prefs.configured) settings = false   // left open by mistake
+    if (page != 0) home += 1
+  }
+
+  override fun onUserInteraction() {
+    super.onUserInteraction()
+    lastTouch = System.currentTimeMillis()
   }
 
   /** Re-reads the last light value every 2 s, so a room that stays dark still reaches the 20 s threshold. */
@@ -433,8 +450,11 @@ class MainActivity : ComponentActivity() {
     // minute tick: at 06:00:00 it could replace today's alarm before it fires.
     Wake.nextMorning(this)
     fullscreen()
-    maybeGoHome(System.currentTimeMillis())
+    val t = System.currentTimeMillis()
+    maybeGoHome(t)
     tick()
+    // at 06:00 the last answer is from 23:00: don't show it until the next turn of pollLoop
+    if (deskAt != 0L && t - deskAt > 2 * POLL_MS) lifecycleScope.launch { poll() }
   }
 
   override fun onPause() {
@@ -462,7 +482,12 @@ class MainActivity : ComponentActivity() {
     val ms = now.toInstant().toEpochMilli()
     val day = 24 * 3600_000L
     lifecycleScope.launch {   // the calendar provider is a disk query: keep it off the main thread
-      val blocks = withContext(Dispatchers.IO) { calendar.blocks(ms - day, ms + 2 * day) }
+      val blocks = try {
+        withContext(Dispatchers.IO) { calendar.blocks(ms - day, ms + 2 * day) }
+      } catch (e: RuntimeException) {   // the calendar app is being updated, or its database is busy
+        Log.w("Desk", "calendar not read", e)
+        return@launch   // the plan of a minute ago
+      }
       plan = blocks?.let { plan(it, ms, ZoneId.systemDefault()) }
       agenda = blocks?.let { agenda(it, ms, ZoneId.systemDefault()) }
     }
@@ -490,7 +515,7 @@ class MainActivity : ComponentActivity() {
       if (awake && updateDue(updateCheckedAt, t)) {   // never at night: the screen is off, a prompt would wait unseen
         updateCheckedAt = t
         val r = withContext(Dispatchers.IO) { updater.check() }
-        if (r is UpdateResult.Ready) update = r.version
+        if (r != UpdateResult.Failed) update = (r as? UpdateResult.Ready)?.version
       }
       delay(POLL_MS)
     }
@@ -498,7 +523,7 @@ class MainActivity : ComponentActivity() {
 
   private suspend fun poll() {
     when (val r = withContext(Dispatchers.IO) { DeskApi(prefs).get() }) {
-      is Fetch.Ok -> { desk = r.desk; failures = 0; badToken = false }
+      is Fetch.Ok -> { desk = r.desk; deskAt = System.currentTimeMillis(); failures = 0; badToken = false }
       Fetch.BadToken -> badToken = true
       is Fetch.Failed, Fetch.Unreachable -> { failures += 1; badToken = false }
     }

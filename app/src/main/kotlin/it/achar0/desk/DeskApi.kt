@@ -7,6 +7,11 @@ import org.json.JSONObject
 /** What Home's GET /api/desk says, reduced to what the screen shows. */
 data class Desk(val ok: Boolean, val problems: List<String>, val temp: Int?, val icon: String?, val tip: String?)
 
+const val WEATHER_MAX_AGE_MS = 2 * 3600_000L
+
+/** With the NAS off the last answer stays on the display: its weather only for two hours, then it would be wrong. */
+fun Desk.forDisplay(ageMs: Long): Desk = if (ageMs <= WEATHER_MAX_AGE_MS) this else copy(temp = null, icon = null, tip = null)
+
 fun parseDesk(json: String): Desk {
   val o = JSONObject(json)
   val status = o.getJSONObject("status")

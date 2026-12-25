@@ -34,7 +34,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +71,8 @@ import kotlinx.coroutines.delay
 
 internal val IT = Locale.ITALIAN
 internal val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+private const val SWEEP_MS = 33L   // 30 times a second: the hand moves by less than 2 pixels
 
 private val DialNumerals = listOf(
   "12" to -90.0,
@@ -328,22 +329,16 @@ fun AnalogicoFace(
 ) {
   val reduce = reducedMotion()
   val staticMs = s.now.toInstant().toEpochMilli()
-  var nowMs by remember(staticMs) { mutableLongStateOf(staticMs) }
+  // Remembered as long as the loop that writes it: with one per minute, the hand stopped after the first minute
+  var nowMs by remember(active) { mutableLongStateOf(System.currentTimeMillis()) }
 
   LaunchedEffect(active, reduce) {
     if (!active) return@LaunchedEffect
-    if (reduce) {
-      while (true) {
-        val t = System.currentTimeMillis()
-        nowMs = (t / 1_000L) * 1_000L
-        delay(1_000L - (t % 1_000L))
-      }
-    } else {
-      while (true) {
-        withFrameMillis {
-          nowMs = System.currentTimeMillis()
-        }
-      }
+    val step = if (reduce) 1_000L else SWEEP_MS
+    while (true) {
+      val t = System.currentTimeMillis()
+      nowMs = t - t % step
+      delay(step - t % step)
     }
   }
 
@@ -448,16 +443,17 @@ fun AnalogicoFace(
   }
 }
 
+/** The dial is drawn once, in a layer of its own; only the hands are drawn again as they move. */
 @Composable
 private fun AnalogDial(
   timeMs: () -> Long,
   offsetSeconds: Int,
   reduce: Boolean,
   modifier: Modifier = Modifier,
-) {
+) = Box(modifier) {
   val textMeasurer = rememberTextMeasurer()
   val density = LocalDensity.current
-  Canvas(modifier) {
+  Canvas(Modifier.fillMaxSize().graphicsLayer()) {
     val r = size.minDimension / 2f
     if (r <= 0f) return@Canvas
     val center = Offset(size.width / 2f, size.height / 2f)
@@ -494,7 +490,11 @@ private fun AnalogDial(
       val ny = center.y + sin(rad).toFloat() * rNum - layout.size.height / 2f
       drawText(layout, topLeft = Offset(nx, ny))
     }
-
+  }
+  Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+    val r = size.minDimension / 2f
+    if (r <= 0f) return@Canvas
+    val center = Offset(size.width / 2f, size.height / 2f)
     val ms = timeMs()
     val localDayMs = Math.floorMod(ms + offsetSeconds * 1_000L, 86_400_000L)
     val totalSec = if (reduce) (localDayMs / 1_000L).toFloat() else localDayMs / 1_000f

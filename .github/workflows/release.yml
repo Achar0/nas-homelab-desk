@@ -1,32 +1,91 @@
-# Every push to main: run the tests, build the APK signed with our key, publish it as Release v<N>.
-# The app on the desk phone checks the latest Release and installs it by itself.
-name: release
+# Every change is built and tested, then used on a virtual phone (tools/virtual_phone.py). On main it is then published
+# as Release v<N>: the app on the desk phone finds it within half an hour and offers to install it.
+name: Desk
 
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**", ".github/dependabot.yml"]   # nothing new for the phone
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", ".github/dependabot.yml"]
   workflow_dispatch:
 
 permissions:
-  contents: write   # create the Release
+  contents: read
 
 concurrency:
-  group: release
-  cancel-in-progress: false   # never skip a version halfway through publishing
+  group: desk-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}   # never stop a version halfway through publishing
 
 jobs:
-  release:
+  build:
+    name: Build and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0   # versionCode = commit count, needs the whole history
-
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
+          cache: gradle
+      - run: python3 -m py_compile tools/*.py
+      - name: Lint, unit tests and release build
+        run: ./gradlew lintRelease testDebugUnitTest assembleRelease --console=plain
 
+  virtual-phone:
+    name: On a virtual phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Let the emulator use the processor's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Create the phone and turn it on
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          tools/virtual_phone.py create
+          tools/virtual_phone.py start
+      - run: tools/virtual_phone.py install
+      - run: tools/virtual_phone.py check
+      - name: What was on the screen
+        if: failure()
+        run: |
+          mkdir seen
+          tools/virtual_phone.py shot seen/screen.png
+          "$ANDROID_HOME/platform-tools/adb" logcat -d > seen/log.txt
+          cp /tmp/virtual-phone.log seen/ || true
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: virtual-phone
+          path: seen
+
+  release:
+    name: Publish
+    needs: [build, virtual-phone]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write   # create the Release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # versionCode = commit count, needs the whole history
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
       - name: Signing key
         env:
           KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_B64 }}
@@ -35,22 +94,18 @@ jobs:
           test -n "$KEYSTORE" || { echo "DEBUG_KEYSTORE_B64 is not set"; exit 1; }
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/desk.keystore"
           echo "DESK_KEYSTORE=$RUNNER_TEMP/desk.keystore" >> "$GITHUB_ENV"
-
-      - name: Test and build
-        run: ./gradlew --no-configuration-cache testDebugUnitTest assembleDebug
-
+      - run: ./gradlew --no-configuration-cache assembleRelease --console=plain
       - name: Check the signature
         run: |
           # the key the phone's app was installed with; anything else would be refused on the phone
-          APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
-          "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk \
-            | grep -q "SHA-256 digest: 32dde2fae6fa60fc12b9546cb3151ee617d5e8937688589da839ea5791db3169" \
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          CERTIFICATE=$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk)
+          grep -q "SHA-256 digest: 32dde2fae6fa60fc12b9546cb3151ee617d5e8937688589da839ea5791db3169" <<< "$CERTIFICATE" \
             || { echo "APK not signed with the desk key"; exit 1; }
-
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           N=$(git rev-list --count HEAD)
-          cp app/build/outputs/apk/debug/app-debug.apk "desk-v$N.apk"
-          gh release create "v$N" "desk-v$N.apk" --title "v$N" --notes "$(git log -1 --format=%s)"
+          cp app/build/outputs/apk/release/app-release.apk "desk-v$N.apk"
+          gh release create "v$N" "desk-v$N.apk" --title "v$N" --notes "$(git log -1 --format=%B)"

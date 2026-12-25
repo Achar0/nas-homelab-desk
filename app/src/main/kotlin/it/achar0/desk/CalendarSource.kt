@@ -9,8 +9,9 @@ import android.provider.CalendarContract.Instances
 
 data class EventDetails(val calendar: String, val location: String, val description: String)
 
-/** Calendar instances from the phone's own calendars (the synced Google account). Null without permission. */
+/** The phone's own calendars (the synced Google account). */
 class CalendarSource(private val ctx: Context) {
+  /** Null without permission. Throws when the calendar app can't answer. */
   fun blocks(from: Long, to: Long): List<Block>? {
     if (ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return null
     val uri = Instances.CONTENT_URI.buildUpon().also {
@@ -37,7 +38,10 @@ class CalendarSource(private val ctx: Context) {
     return out
   }
 
-  fun details(id: Long): EventDetails? {
+  /** Null when there is nothing to add to the card, or it can't be read. */
+  fun details(id: Long): EventDetails? = try { read(id) } catch (e: RuntimeException) { null }
+
+  private fun read(id: Long): EventDetails? {
     if (id <= 0L) return null
     if (ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return null
     val cols = arrayOf(Events.CALENDAR_DISPLAY_NAME, Events.EVENT_LOCATION, Events.DESCRIPTION)
