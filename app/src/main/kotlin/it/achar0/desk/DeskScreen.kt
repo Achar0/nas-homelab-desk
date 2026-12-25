@@ -103,6 +103,8 @@ private fun actionOf(s: DeskState): Pair<String, () -> Unit>? =
   s.update?.let { "Aggiorna a v$it ›" to s.onUpdate }
     ?: if (s.autostart) "Riattiva l'avvio automatico ›" to s.onAutostart else null
 
+private fun leaveOf(s: DeskState): Leave? = leave(s.desk?.trip, s.plan, s.now.toInstant().toEpochMilli(), s.now.zone)
+
 private fun weatherLabel(icon: String?, temp: Int): String =
   if (icon.isNullOrEmpty()) "$temp°" else "$icon $temp°"
 
@@ -194,7 +196,7 @@ fun DeskScreen(s: DeskState, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(22.dp))
         Column(Modifier.fillMaxWidth().pressable(s.onPlan)) {
-          PlanColumn(s.plan, s.now)
+          PlanColumn(s.plan, s.now, leaveOf(s))
         }
       }
       Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.End) {
@@ -230,8 +232,8 @@ fun DeskScreen(s: DeskState, modifier: Modifier = Modifier) {
 /** Face 1 — Grande. */
 @Composable
 fun GrandeFace(s: DeskState, modifier: Modifier = Modifier) {
-  val ms = s.now.toInstant().toEpochMilli()
-  val head = headline(s.plan, ms, s.now.zone)
+  val leave = leaveOf(s)?.takeIf { it.near }
+  val head = leave?.line ?: headline(s.plan, s.now.toInstant().toEpochMilli(), s.now.zone)
   val weather = s.desk?.temp?.let { weatherLabel(s.desk.icon, it) }
   val batBanner = s.battery?.let { banner(it.level, it.charging) }
   val action = actionOf(s)
@@ -260,7 +262,11 @@ fun GrandeFace(s: DeskState, modifier: Modifier = Modifier) {
             Text(
               head,
               style = DeskType.Body.copy(fontFeatureSettings = "tnum"),
-              color = DeskColors.Secondary,
+              color = when {
+                leave == null -> DeskColors.Secondary
+                leave.warning -> DeskColors.Orange
+                else -> DeskColors.Label
+              },
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f, fill = false).pressable(s.onPlan),
@@ -350,6 +356,7 @@ fun AnalogicoFace(
   }
   val digitalText = remember(minuteKey, s.now.zone) { zdt.format(HM) }
   val head = headline(s.plan, staticMs, s.now.zone)
+  val leave = leaveOf(s)?.takeIf { it.near }
 
   Box(modifier.fillMaxSize().background(Color.Black)) {
     Row(
@@ -398,7 +405,9 @@ fun AnalogicoFace(
         )
         Spacer(Modifier.height(16.dp))
         Column(Modifier.fillMaxWidth().pressable(s.onPlan)) {
-          if (head == null) {
+          if (leave != null) {
+            LeaveLines(leave, DeskType.Body)
+          } else if (head == null) {
             Line("Permesso calendario mancante", DeskColors.Orange, DeskType.Body)
           } else {
             Line(
@@ -591,8 +600,21 @@ private fun dateLine(now: ZonedDateTime): String {
 
 internal fun hm(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).atZone(zone).format(HM)
 
+/** When to leave home, what to take and when it arrives. */
 @Composable
-private fun PlanColumn(plan: Plan?, now: ZonedDateTime) {
+private fun LeaveLines(l: Leave, headStyle: TextStyle) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  val small = DeskType.Caption.copy(fontFeatureSettings = "tnum")
+  Line(l.head, if (l.warning) DeskColors.Orange else DeskColors.Label, headStyle.copy(fontFeatureSettings = "tnum"))
+  Line(unbroken(l.way), DeskColors.Secondary, small)
+  Line(l.note, if (l.alert) DeskColors.Orange else DeskColors.Secondary, small)
+}
+
+@Composable
+private fun PlanColumn(plan: Plan?, now: ZonedDateTime, leave: Leave?) {
+  if (leave != null) {
+    LeaveLines(leave, DeskType.Title)
+    Spacer(Modifier.height(22.dp))
+  }
   if (plan == null) return Line("Permesso calendario mancante", DeskColors.Orange, DeskType.Body)
   plan.allDay.firstOrNull()?.let {
     Line(plan.allDay.joinToString(" · ") { b -> b.title }, DeskColors.Secondary, DeskType.Caption)
@@ -617,10 +639,10 @@ private fun PlanColumn(plan: Plan?, now: ZonedDateTime) {
     Text("DOMANI", style = DeskType.Footnote.copy(fontWeight = FontWeight.SemiBold), color = DeskColors.Secondary)
     Spacer(Modifier.height(10.dp))
   }
-  if (cur == null && plan.next.isEmpty()) {
+  if (cur == null && plan.next.isEmpty() && leave == null) {
     Line("Niente in programma", DeskColors.Secondary, DeskType.Body.copy(fontSize = 26.sp))
   }
-  plan.next.forEach { b ->
+  (if (leave == null) plan.next else plan.nextBelowLeave()).forEach { b ->
     Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(bottom = 14.dp)) {
       Dot(b.color, 10.dp, Modifier.padding(top = 10.dp))
       Spacer(Modifier.width(16.dp))

@@ -47,7 +47,6 @@ object Fixtures {
   }
 
   private val dayMs = day.toInstant().toEpochMilli()
-  val planDay: Plan = plan(blocks, dayMs, zone)
   val agendaDay: Agenda = agenda(blocks, dayMs, zone)
   val agendaEmpty: Agenda = agenda(emptyList(), dayMs, zone)
 
@@ -58,8 +57,20 @@ object Fixtures {
     temp = 9, icon = "🌤", tip = "Bella giornata, niente di speciale",
   )
 
-  fun state(desk: Desk, battery: Battery, update: Int? = null, autostart: Boolean = false) = DeskState(
-    now = day, plan = planDay, desk = desk, nas = nasLine(desk, 0, false), battery = battery,
+  val trip = Trip(
+    leave = at(day.toLocalDate(), 14, 45), arrive = at(day.toLocalDate(), 15, 26), title = "Palestra",
+    way = "🚇 M1 14:50 → 🚆 S5 15:02", live = "🚇 M1 14:50 ✓ → 🚆 S5 15:02 (+6)", checked = dayMs, trouble = "",
+  )
+  val tripCancelled = trip.copy(
+    leave = at(day.toLocalDate(), 14, 29), title = "Esercitazione di fisica tecnica", trouble = "cancelled",
+    live = "🚌 90 14:33 (+2) → 🚇 M1 14:50 ✓ → 🚆 S5 15:02 ❌ → 🚋 14 15:20 (+3–9) → 🚌 47/ 15:41",
+  )
+  val tripTomorrow = trip.copy(leave = at(day.toLocalDate().plusDays(1), 8, 10), arrive = at(day.toLocalDate().plusDays(1), 8, 52), title = "Laboratorio",
+    way = "🚇 M1 08:15 → 🚆 S5 08:28", live = "")
+  val late: ZonedDateTime = day.withHour(23).withMinute(5)
+
+  fun state(desk: Desk, battery: Battery, update: Int? = null, autostart: Boolean = false, now: ZonedDateTime = day) = DeskState(
+    now = now, plan = plan(blocks, now.toInstant().toEpochMilli(), zone), desk = desk, nas = nasLine(desk, 0, false), battery = battery,
     driftX = 0.dp, driftY = 0.dp, update = update, autostart = autostart,
   )
 

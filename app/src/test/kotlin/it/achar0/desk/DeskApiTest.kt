@@ -1,6 +1,7 @@
 package it.achar0.desk
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DeskApiTest {
@@ -14,6 +15,22 @@ class DeskApiTest {
     val json = """{"status":{"ok":true,"items":[]},"weather":null,"now":1}"""
     assertEquals(Desk(true, emptyList(), null, null, null), parseDesk(json))
   }
+
+  private fun withTrip(trip: String) = parseDesk("""{"status":{"ok":true,"items":[]},"weather":null,"trip":$trip,"now":1}""").trip
+
+  @Test fun parse_with_trip() {
+    val json = """{"leave":1773132060,"arrive":1773134520,"title":"Analisi","way":"🚇 M1 09:47","live":"🚇 M1 09:47 (+3)",
+      "checked":1773131400,"trouble":"missed"}"""
+    val trip = Trip(1773132060_000, 1773134520_000, "Analisi", "🚇 M1 09:47", "🚇 M1 09:47 (+3)", 1773131400_000, "missed")
+    assertEquals(trip, withTrip(json))
+    assertEquals(trip.copy(strike = "ATM di Milano"), withTrip(json.dropLast(1) + ""","strike":"ATM di Milano"}"""))
+  }
+
+  @Test fun no_trip_or_a_broken_one_does_not_hide_the_rest() {
+    assertNull(withTrip("null"))
+    assertNull(withTrip(""""soon""""))
+    assertNull(leave(withTrip("{}"), null, 1773131400_000, java.time.ZoneOffset.UTC))
+  }
 }
 
 class ForDisplayTest {
@@ -22,6 +39,11 @@ class ForDisplayTest {
   @Test fun old_weather_is_not_shown() {
     assertEquals(desk, desk.forDisplay(WEATHER_MAX_AGE_MS))
     assertEquals(Desk(true, emptyList(), null, null, null), desk.forDisplay(WEATHER_MAX_AGE_MS + 1))
+  }
+
+  @Test fun the_trip_stays_while_the_nas_is_off() {
+    val trip = Trip(1, 2, "Analisi", "🚇 M1 09:47", "", 0, "")
+    assertEquals(trip, desk.copy(trip = trip).forDisplay(WEATHER_MAX_AGE_MS + 1).trip)
   }
 }
 

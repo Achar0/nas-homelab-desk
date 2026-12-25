@@ -1,12 +1,13 @@
 # nas-homelab-desk
 
-Android app that turns a spare phone into a desk display for my homelab: today's plan from the phone's calendar, the weather, the NAS status and a battery reminder. Landscape, black, readable from the chair.
+Android app that turns a spare phone into a desk display for my homelab: today's plan from the phone's calendar, the time to leave home, the weather, the NAS status and a battery reminder. Landscape, black, readable from the chair.
 
 The server side (`GET /api/desk`, `GET /api/desk/details`, `POST /api/desk/battery`, the ntfy reminders) lives in **[Achar0/nas-homelab](https://github.com/Achar0/nas-homelab)**, in the `home` stack (`stacks/home/desk.py`). Design and plans for the server side are in that repo under `docs/superpowers/`; the app's redesign spec and plan are in this repo, same folder.
 
 ## What it shows
 
 - **Left:** today's calendar, read on the phone from the synced Google account and never sent to the NAS. All-day events (and timed ones of 24 h or more) on top, the block in progress with a progress bar, then the next two (three when nothing is running). When today is over it shows tomorrow's first blocks.
+- **When there is a trip, above the plan:** "Esci tra 25 min · 12:45", what to take with its delays, and when it arrives. Amber in the last ten minutes, on the day of a strike, or when a run is cancelled or a change is at risk: then it says to look at Telegram. It takes the place of one event. See [The time to leave](#the-time-to-leave).
 - **Right:** battery, clock, weather with a tip in Italian, and one NAS line: "NAS ✓ tutto ok", the first attention title plus a count, "NAS non raggiungibile" after 3 failed polls, or "Token non valido".
 - Long titles wrap to two lines before "…". The layout drifts up to 6 dp once a minute (AMOLED burn-in).
 
@@ -14,7 +15,7 @@ The server side (`GET /api/desk`, `GET /api/desk/details`, `POST /api/desk/batte
 
 Swipe sideways, like the iPhone's StandBy. Dots at the bottom show where you are; they fade out 3 s after the last touch.
 
-1. **Main:** the screen above, in three faces you swipe up and down: **Classico** (as described), **Grande** (a huge clock with one line under it) and **Analogico** (a dial with a sweeping second hand next to the plan). Digits roll when they change. Tap the plan to open the calendar, the weather to open the forecast, the NAS line to open the NAS screen, or a card listing the problems when there are any.
+1. **Main:** the screen above, in three faces you swipe up and down: **Classico** (as described), **Grande** (a huge clock with one line under it) and **Analogico** (a dial with a sweeping second hand next to the plan). In the two hours before a trip, the last two show the time to leave instead of the next event. Digits roll when they change. Tap the plan to open the calendar, the weather to open the forecast, the NAS line to open the NAS screen, or a card listing the problems when there are any.
 2. **Calendar:** today and tomorrow side by side. All-day events as pills, every event with a colour capsule, its title and time range; past ones dimmed, the running one with an "ORA" pill and a progress bar, a red line at the current time. Today's column scrolls itself so that line stays in view. Tap an event for a card with its calendar, duration, place and notes.
 3. **Weather:** an animated sky behind the page (sun glow or stars, clouds, fog, rain, storm, snow), the next 12 hours as a smooth temperature curve that draws itself in, with the chance of rain as small bars, then tomorrow and the day after with min / max bars on a shared, colour-coded scale.
 4. **NAS:** a ring for the used space (orange under 10 % free) with the free space inside, then RAID, SMART and one coloured pill per disk temperature.
@@ -28,8 +29,14 @@ Screens 3–6 read `GET /api/desk/details` only while one of them is shown: on a
 - Polls Home every 60 s. Reports the battery when the charger is plugged or unplugged, when a threshold is crossed (≤ 25 %, ≥ 80 %), and every 15 min. Home decides whether to send a reminder.
 - Screen kept on 06:00–23:00. At 23:00 the normal timeout turns it off; at 06:00 an alarm clock brings it back. Starts by itself after a reboot. Back does nothing on the display.
 - After an unexpected error it opens again in 3 s. After the third within an hour it shows a plain screen instead, which only looks for a newer version and offers it: so a broken version can still be replaced without a cable. **Riprova**, or 06:00, tries the display again.
-- With the NAS off, the weather it had stays for two hours, then goes away: better none than wrong.
+- With the NAS off, the weather it had stays for two hours, then goes away: better none than wrong. The time to leave stays too, with the timetable alone: delays are shown for ten minutes after they were read.
 - **Settings:** hold **two fingers for 2 s**. You set Home's address and the token there; "Prova" tests what is typed without saving it. The same screen has the night-mode switch, the face picker, the update check and the last unexpected error. Left open for 5 minutes, it closes.
+
+## The time to leave
+
+It comes from my Telegram bot, **[Achar0/quando-esco](https://github.com/Achar0/quando-esco)**: the trip you asked it to follow, or the one it wrote the evening before a day of lessons. The bot keeps it in a small file, Home adds it to `GET /api/desk` as `trip`, and the display asks for that every minute. No bot, or nothing to leave for: `trip` is `null` and the display is as it was.
+
+The display shows it until five minutes after the time to leave, and tomorrow's only when today's plan is over. The words are in [`Trip.kt`](app/src/main/kotlin/it/achar0/desk/Trip.kt).
 
 ## Design
 
@@ -75,7 +82,7 @@ Libraries, a new Android, what to try by hand: [docs/updating.md](docs/updating.
 
 ## Testing
 
-- **On a virtual phone:** `tools/virtual_phone.py` creates one with Android 16, installs the app and uses it as a person would, with a made-up Home, GitHub and calendar: every screen, a problem of the NAS, night mode, an update from offer to restart, a reboot, 06:00, random touches, three errors in a row. 27 checks, under 3 minutes; CI runs them on every change.
+- **On a virtual phone:** `tools/virtual_phone.py` creates one with Android 16, installs the app and uses it as a person would, with a made-up Home, GitHub and calendar: every screen, a problem of the NAS, night mode, an update from offer to restart, a reboot, 06:00, random touches, three errors in a row. 31 checks, about 3 minutes; CI runs them on every change.
 
   ```sh
   tools/virtual_phone.py create     # once
@@ -118,6 +125,10 @@ ssh <nas> 'cd /volume1/docker/home && . ./.env && printf "<map><string name=\"ur
 ```
 
 ## Changelog
+
+**The time to leave (December 2026)**
+
+- When the Telegram bot knows of a trip from home, every face says when to go out, what to take, its delays and when it arrives.
 
 **Harder to break (December 2026)**
 
