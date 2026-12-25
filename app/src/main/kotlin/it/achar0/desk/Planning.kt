@@ -35,6 +35,9 @@ fun plan(blocks: List<Block>, now: Long, zone: ZoneId): Plan {
   return Plan(allDay, null, tomorrow.take(NEXT_MAX), true)
 }
 
+/** The blocks that fit under the time to leave, which takes the room of one. */
+fun Plan.nextBelowLeave(): List<Block> = next.take((if (current != null) NEXT_WITH_CURRENT else NEXT_MAX) - 1)
+
 /** The calendar screen: everything today (past blocks included) and tomorrow. */
 data class Agenda(val today: List<Block>, val todayAllDay: List<Block>, val tomorrow: List<Block>, val tomorrowAllDay: List<Block>)
 

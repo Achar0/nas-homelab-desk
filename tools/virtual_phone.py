@@ -229,7 +229,7 @@ class Played:
     """Home and GitHub, with made-up answers."""
 
     def __init__(self):
-        self.problems, self.apk, self.downloads, self.batteries = [], None, 0, 0
+        self.on, self.problems, self.trip, self.apk, self.downloads, self.batteries = True, [], None, None, 0, 0
         played = self
 
         class Server(http.server.BaseHTTPRequestHandler):
@@ -255,7 +255,7 @@ class Played:
         noon = int(time.mktime((2026, 3, 10, 12, 0, 0, 0, 0, -1)))
         days = [{'date': '2026-03-11', 'icon': '\U0001f327', 'min': 4, 'max': 9, 'rain': 70}]
         answers = {
-            '/api/desk': {'status': {'ok': not self.problems, 'items': [{'title': p} for p in self.problems]},
+            '/api/desk': {'status': {'ok': not self.problems, 'items': [{'title': p} for p in self.problems]}, 'trip': self.trip,
                           'weather': {'now': {'temp': 9, 'icon': '\U0001f324'}, 'tip': {'it': 'Porta un ombrello'}}},
             '/api/desk/details': {
                 'now': noon,
@@ -266,10 +266,17 @@ class Played:
             '/releases/latest': {'tag_name': f'v{NEXT if self.apk else 1}', 'assets': [
                 {'name': 'desk.apk', 'browser_download_url': f'http://10.0.2.2:{HOME_PORT}/desk.apk'}]},
         }
+        if not self.on:
+            return b''
         if path == '/desk.apk':
             self.downloads += 1
             return self.apk
         return json.dumps(answers[path]).encode() if path in answers else b''
+
+
+def moment(hour, minute):
+    """Seconds since 1970, on the 10th of March."""
+    return int(datetime(2026, 3, 10, hour, minute, tzinfo=ZoneInfo('Europe/Rome')).timestamp())
 
 
 def fill_calendar():
@@ -282,7 +289,7 @@ def fill_calendar():
        '--bind calendar_access_level:i:700 --bind ownerAccount:s:desk --bind visible:i:1 --bind sync_events:i:1')
     number = re.search(r'_id=(\d+)', sh(f'content query --uri {uri}/calendars --projection _id'))[1]
     for title, start, end in (('Laboratorio', 11, 13), ('Palestra', 17, 18)):
-        at = [int(datetime(2026, 3, 10, h, tzinfo=ZoneInfo('Europe/Rome')).timestamp()) * 1000 for h in (start, end)]
+        at = [moment(h, 0) * 1000 for h in (start, end)]
         sh(f'content insert --uri {uri}/events --bind calendar_id:i:{number} --bind title:s:{title} --bind dtstart:l:{at[0]} '
            f'--bind dtend:l:{at[1]} --bind eventTimezone:s:Europe/Rome --bind eventLocation:s:Aula_Magna')
 
@@ -331,8 +338,22 @@ def check():
     sh('input keyevent KEYCODE_BACK')
     home.problems = []
 
-    wait_for(lambda: 'name="face" value="2"' in sh(f'cat /data/data/{APP}/shared_prefs/desk.xml') or swipe('up'), 20)
+    home.trip = {'leave': moment(12, 45), 'arrive': moment(13, 20), 'title': 'Analisi', 'way': 'M1 12:50 → S5 13:02',
+                 'live': 'M1 12:50 ✓ → S5 13:02 (+6)', 'checked': moment(12, 19), 'trouble': ''}
     later('03101220')
+    expect('it says when to leave home, and the delays', sees('Esci tra 25 min · 12:45', '(+6)', 'Analisi · arrivi alle 13:20', 'Palestra'))
+    home.trip['trouble'] = 'cancelled'
+    later('03101224')
+    expect('a cancelled run is said', sees('Esci tra 21 min', 'Una corsa è cancellata'))
+    home.on = False
+    later('03101236')
+    expect('with the NAS off the time to leave stays, without the old delays', sees('Esci tra 9 min') and not sees('(+6)', seconds=0))
+    later('03101250')
+    expect('five minutes after it is gone', sees('Laboratorio') and not sees('Esci', seconds=0))
+    home.on, home.trip = True, None
+
+    wait_for(lambda: 'name="face" value="2"' in sh(f'cat /data/data/{APP}/shared_prefs/desk.xml') or swipe('up'), 20)
+    later('03101255')
     time.sleep(2)
     frames = [picture(), time.sleep(1), picture()]
     expect('the second hand moves', frames[0] != frames[2])

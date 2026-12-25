@@ -5,7 +5,7 @@ import java.net.URL
 import org.json.JSONObject
 
 /** What Home's GET /api/desk says, reduced to what the screen shows. */
-data class Desk(val ok: Boolean, val problems: List<String>, val temp: Int?, val icon: String?, val tip: String?)
+data class Desk(val ok: Boolean, val problems: List<String>, val temp: Int?, val icon: String?, val tip: String?, val trip: Trip? = null)
 
 const val WEATHER_MAX_AGE_MS = 2 * 3600_000L
 
@@ -24,8 +24,15 @@ fun parseDesk(json: String): Desk {
     now?.takeIf { it.has("temp") }?.getInt("temp"),
     now?.optString("icon")?.ifEmpty { null },
     w?.optJSONObject("tip")?.optString("it")?.ifEmpty { null },
+    o.optJSONObject("trip")?.let(::parseTrip),
   )
 }
+
+/** Never throws: a trip that can't be read is one that is long gone, and the rest stays on the display. */
+private fun parseTrip(o: JSONObject) = Trip(
+  o.optLong("leave") * 1000, o.optLong("arrive") * 1000, o.optString("title"),
+  o.optString("way"), o.optString("live"), o.optLong("checked") * 1000, o.optString("trouble"), o.optString("strike"),
+)
 
 sealed interface Fetch {
   data class Ok(val desk: Desk) : Fetch

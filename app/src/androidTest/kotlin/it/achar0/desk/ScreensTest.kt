@@ -61,6 +61,33 @@ class ScreensTest {
     DeskScreen(Fixtures.state(Fixtures.deskProblems, Battery(96, true), update = 99, autostart = true))
   }
 
+  // ---- the time to leave ----
+
+  private val leaving = Fixtures.state(Fixtures.deskOk.copy(trip = Fixtures.trip), Battery(64, false))
+
+  @Test fun leave_classico() = shot("leave_classico") { DeskScreen(leaving) }
+
+  @Test fun leave_grande() = shot("leave_grande") { GrandeFace(leaving) }
+
+  @Test fun leave_analogico() = shot("leave_analogico") { AnalogicoFace(leaving, active = false) }
+
+  @Test fun leave_tomorrow() = shot("leave_tomorrow") {
+    DeskScreen(Fixtures.state(Fixtures.deskOk.copy(trip = Fixtures.tripTomorrow), Battery(64, false), now = Fixtures.late))
+  }
+
+  @Test fun leave_strike() = shot("leave_strike") {
+    DeskScreen(Fixtures.state(Fixtures.deskOk.copy(trip = Fixtures.trip.copy(strike = "ATM di Milano, Trenord")), Battery(64, false)))
+  }
+
+  // everything at its longest
+  private val cancelled = Fixtures.state(Fixtures.deskProblems.copy(trip = Fixtures.tripCancelled), Battery(12, false), update = 99)
+
+  @Test fun leave_cancelled_classico() = shot("leave_cancelled_classico") { DeskScreen(cancelled) }
+
+  @Test fun leave_cancelled_grande() = shot("leave_cancelled_grande") { GrandeFace(cancelled) }
+
+  @Test fun leave_cancelled_analogico() = shot("leave_cancelled_analogico") { AnalogicoFace(cancelled, active = false) }
+
   @Test fun attention_card() = shot("attention_card") {
     val s = Fixtures.state(Fixtures.deskProblems, Battery(64, false))
     OverlayHost(card = { AttentionCard(Fixtures.deskProblems.problems) }, onDismiss = {}) { DeskScreen(s) }
